@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>인프라 구성 연습기</title>
+    <meta name="description" content="구성도를 직접 그리고 방화벽, 포트, 해킹 상황을 연습하는 웹 도구" />
+    <link rel="stylesheet" href="src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>인프라 구성 연습기</h1>
+      <select id="ex" aria-label="예제 불러오기" style="width: auto">
+        <option value="">예제 불러오기</option>
+        <option value="shop">온라인 서점 (구역을 나눈 기본 구성)</option>
+        <option value="oneroom">온라인 서점 (한 구역에 모두 둔 구성)</option>
+        <option value="ticket">공연 예매 (WEB 두 대와 L4 스위치)</option>
+        <option value="proxy">도서관 예약 (리버스 프록시)</option>
+        <option value="direct">도서관 예약 (리버스 프록시 없음)</option>
+        <option value="tier">재택근무 VPN이 있는 구성</option>
+        <option value="full">보안 장비를 많이 넣은 구성</option>
+        <option value="flat">모든 서버가 DMZ에 있는 구성</option>
+        <option value="blank">빈 화면</option>
+      </select>
+      <button id="tour" class="key">1분 체험</button><button id="tie" aria-pressed="false">선 잇기</button
+      ><button id="cmp">비교</button><button id="undo">되돌리기</button><button id="redo">다시 하기</button
+      ><button id="save">파일로 저장</button><button id="open">파일 열기</button
+      ><input id="file" type="file" accept=".json" hidden /> <span class="sp"></span><button id="svc"></button>
+    </header>
+    <nav id="pal" aria-label="장비 추가"></nav>
+    <main>
+      <div id="bar"><button id="fpal"></button><span id="cap"></span><button id="fside"></button></div>
+      <svg id="cv" viewBox="0 0 1400 820" role="group" aria-label="구성도"></svg>
+      <section id="coach" aria-label="안내" hidden></section>
+      <div id="leg">
+        <b style="color: #b3261e">빨강</b> 장악·유출 &nbsp; <b style="color: #8a5a00">노랑</b> 접근 가능 &nbsp;
+        <b style="color: #d9822b">●</b> 약점 있음 &nbsp;
+        <label><input type="checkbox" id="flows" checked /> 요청 흐름</label>
+        <label><input type="checkbox" id="easy" checked /> 쉬운 설명</label>
+      </div>
+      <div id="zm">
+        <button id="zout" aria-label="축소">−</button><button id="zfit">맞춤</button
+        ><button id="zin" aria-label="확대">＋</button>
+      </div>
+    </main>
+    <aside>
+      <div id="tabs">
+        <button data-tab="set">설정</button><button data-tab="test">통신 확인</button
+        ><button data-tab="hack">해킹</button><button data-tab="fail">고장</button
+        ><button data-tab="mission">배우기</button>
+      </div>
+      <div id="panel"></div>
+    </aside>
+    <dialog id="cmpdlg" aria-label="두 구성 비교"><div id="cmpbody"></div></dialog>
+    <div id="toast" role="status"></div>
+    <script src="src/catalog.js"></script>
+    <script src="src/engine.js"></script>
+    <script src="src/scenarios.js"></script>
+    <script src="src/guide.js"></script>
+    <script src="src/texts.js"></script>
+    <script src="src/ui.js"></script>
+  </body>
+</html>

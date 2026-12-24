@@ -1,0 +1,15 @@
+name: 계산이나 설명이 틀렸어요
+description: 실제 장비와 다르게 동작하거나 설명이 틀린 부분
+labels: [accuracy]
+body:
+  - type: textarea
+    attributes:
+      label: 어떤 구성에서 무엇이 나왔나요
+      description: "'파일로 저장'한 JSON을 붙여 주시면 확인이 빠릅니다. 실제 회사 정보는 빼 주세요."
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 실제로는 어떻게 되어야 하나요
+    validations:
+      required: true

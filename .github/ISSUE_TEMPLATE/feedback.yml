@@ -1,0 +1,19 @@
+name: 써 본 느낌
+description: 좋았던 점, 헷갈린 점, 있으면 하는 기능을 알려 주세요
+labels: [feedback]
+body:
+  - type: dropdown
+    attributes:
+      label: 인프라 경험
+      options: [처음 배움, 1~3년, 3년 이상, 보안 업무]
+  - type: textarea
+    attributes:
+      label: 헷갈리거나 아쉬웠던 점
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 있으면 좋겠는 것
+  - type: markdown
+    attributes:
+      value: 실제 회사의 IP, 방화벽 정책, 구성도는 올리지 마세요.
