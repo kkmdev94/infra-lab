@@ -10,8 +10,8 @@
   const icon = (k, c = "currentColor") =>
     `<path d="${ICON[k]}" fill="none" stroke="${c}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>`;
   const KIND = (k) => E.KINDS[k] || E.GW[k];
-  const NW = 158,
-    NH = 54,
+  const NW = E.BOX.w,
+    NH = E.BOX.h,
     GWW = 158,
     GH = 56;
 
@@ -157,6 +157,11 @@
     V = { x: (x0 + x1 - w) / 2, y: (y0 + y1 - w * r) / 2, w };
     view();
   }
+  function seen(o) {
+    // 화면 밖으로 나가면 전체 맞춤
+    const [l, t, r, b] = o.w ? [o.x, o.y, o.x + o.w, o.y + o.h] : [o.x - 80, o.y - 30, o.x + 80, o.y + 30];
+    if (l < V.x || t < V.y || r > V.x + V.w || b > V.y + V.w * ratio()) fit();
+  }
   function zoom(k, cx = V.x + V.w / 2, cy = V.y + (V.w * ratio()) / 2) {
     const w = Math.max(500, Math.min(3200, V.w * k)),
       f = w / V.w;
@@ -255,7 +260,7 @@
     S.zones.forEach((z) => {
       const r = ROLE[z.role];
       o.push(
-        `<g class="zone" data-id="${z.id}" tabindex="0" role="button" aria-label="${esc(z.name)} 구역"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="8" fill="${r[1]}" stroke="${r[2]}" stroke-width="${sel === z.id ? 4 : 2}"/><text x="${z.x + 12}" y="${z.y + 23}" font-size="18" font-weight="700" fill="${r[2]}">${esc(z.name)}</text><text x="${z.x + 12}" y="${z.y + 41}" font-size="13" fill="#5b6675">${plain ? EASY[z.role] : z.role === "internet" ? "공인 IP" : E.ip(S, z.id)}</text><path data-size="${z.id}" d="M${z.x + z.w - 18} ${z.y + z.h - 4}h14v-14Z" fill="${r[2]}" style="cursor:nwse-resize"/></g>`,
+        `<g class="zone" data-id="${z.id}" tabindex="0" role="button" aria-label="${esc(z.name)} 구역"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="8" fill="${r[1]}" stroke="${r[2]}" stroke-width="${sel === z.id ? 4 : 2}"/><text x="${z.x + 12}" y="${z.y + 23}" font-size="18" font-weight="700" fill="${r[2]}">${esc(z.name)}</text><text x="${z.x + 12}" y="${z.y + 41}" font-size="13" fill="#5b6675">${plain ? EASY[z.role] : z.role === "internet" ? "공인 IP" : E.ip(S, z.id)}</text><path data-size="${z.id}" d="M${z.x + z.w - 26} ${z.y + z.h - 4}h22v-22Z" fill="${r[2]}" style="cursor:nwse-resize"><title>끌어서 크기 바꾸기</title></path></g>`,
       );
     });
     const L = [],
@@ -509,7 +514,7 @@
       .map(([k, r]) => opt(k, r[0], z.role))
       .join(
         "",
-      )}</select></div>${where(z)}<p class="sub">같은 구역 안의 서버끼리는 방화벽을 거치지 않고 바로 통신합니다. 오른쪽 아래 모서리를 끌면 크기가 바뀝니다.</p><div class="bar"><button data-act="del">구역 삭제</button></div>`;
+      )}</select></div>${where(z)}<p class="sub">같은 구역 안의 서버끼리는 방화벽을 거치지 않고 바로 통신합니다. 장비를 넣다가 자리가 모자라면 구역이 저절로 넓어집니다. 오른쪽 아래 세모를 끌어도 크기가 바뀝니다.</p><div class="bar"><button data-act="size:w">가로로 넓히기</button><button data-act="size:h">세로로 넓히기</button><button data-act="del">구역 삭제</button></div>`;
   const guide = () =>
     `<h2>이렇게 써 보세요</h2><button class="key" data-act="tour">1분 체험 보기</button>${checkup()}<h3>사용법</h3><ol><li>왼쪽에서 장비를 눌러 추가합니다. 서버는 구역 안에 놓습니다.</li><li>위쪽 <b>선 잇기</b>를 누르고 장비에서 장비로 끌면 이어집니다. 장비를 고르면 나오는 <b>파란 ＋</b>를 끌어도 됩니다.</li><li>선을 누르면 <b>끊거나 중간에 장비를 넣을</b> 수 있습니다.</li><li>방화벽을 눌러 <b>규칙</b>과 <b>NAT</b>를 정합니다.</li><li><b>통신 확인</b>에서 어디서 막히는지 봅니다.</li><li><b>해킹</b>에서 시작점을 고르고, 장비를 바꿔 가며 결과를 비교합니다.</li><li><b>고장</b>에서 장비가 꺼져도 버티는지 봅니다.</li></ol><p>처음이면 <b>배우기</b> 탭의 기초 따라하기부터 해 보세요.</p><button class="key" data-act="m:b1">기초 따라하기 시작</button><div class="box amb">연습용으로 단순하게 만든 모델입니다. 여기서 안전하다고 실제 시스템이 안전한 것은 아닙니다. <b>회사의 실제 IP나 정책은 넣지 마세요.</b></div>`;
 
@@ -975,10 +980,22 @@
           $("#panel").scrollTop = 0;
         },
         move: () => {
-          const p = roomIn(E.find(S, i), id);
-          if (!p) return toast("그 구역에 빈자리가 없어요. 구역 모서리를 끌어 넓혀 주세요.");
-          mod((o) => Object.assign(o, { x: p[0], y: p[1], zone: i }));
+          let p;
+          mod((o) => {
+            p = E.seat(S, E.find(S, i), id);
+            if (p) Object.assign(o, { x: p[0], y: p[1], zone: i });
+          });
+          if (!p) return toast("그림 끝에 닿아 더 넓힐 수 없어요. 구역을 왼쪽이나 위로 옮겨 주세요.");
+          seen(E.find(S, i));
           toast("옮겼어요. 통신이 필요한 장비라면 방화벽 규칙도 확인해 주세요.");
+        },
+        size: () => {
+          let ok;
+          mod((o) => {
+            ok = E.grow(S, o, o.w + (i === "w" ? 170 : 0), o.h + (i === "h" ? 60 : 0));
+          });
+          if (!ok) return toast("그림 끝에 닿아 더 넓힐 수 없어요. 구역을 왼쪽이나 위로 옮겨 주세요.");
+          fit();
         },
         port: () =>
           mod((o) => {
@@ -1166,14 +1183,6 @@
     while (list.some((o) => o.name === t)) t = `${n} ${k++}`;
     return t;
   };
-  function roomIn(z, skip) {
-    // 구역 안의 빈자리
-    const busy = (x, y) =>
-      [...S.nodes, ...S.gws].some((o) => o.id !== skip && Math.abs(o.x - x) < NW + 6 && Math.abs(o.y - y) < NH + 6);
-    for (let y = z.y + 80; y <= z.y + z.h - 25; y += 10)
-      for (let x = z.x + Math.min(z.w / 2, 105); x <= z.x + z.w - 80; x += 20) if (!busy(x, y)) return [x, y];
-    return null;
-  }
   function freeSpot(kind) {
     // 빈 자리 찾기
     const z =
@@ -1181,7 +1190,7 @@
           ? S.zones.find((q) => q.id === sel) || S.zones.find((q) => q.id === (E.find(S, sel) || {}).zone)
           : null,
       busy = (x, y, w, h) => [...S.nodes, ...S.gws].some((o) => Math.abs(o.x - x) < w && Math.abs(o.y - y) < h);
-    const p = z && roomIn(z);
+    const p = z && E.seat(S, z);
     if (p) return p;
     for (let y = 60; y < 780; y += 30)
       for (let x = 90; x < 1330; x += 30)
@@ -1222,16 +1231,16 @@
     let o;
     change(() => {
       if (t === "zone") {
-        const w = 210,
-          h = 180;
+        const { w, h } = E.ZONE;
         let p = at && [at[0] - w / 2, at[1] - h / 2];
         if (!p) {
           p = [1180, 600];
-          outer: for (let y = 30; y < 610; y += 30)
-            for (let x = 240; x < 1180; x += 30)
+          // 구역 사이에 방화벽 놓을 자리를 남긴다
+          outer: for (let y = 30; y < 1040; y += 30)
+            for (let x = 30; x < 1200; x += 30)
               if (
                 !S.zones.some(
-                  (q) => x < q.x + q.w + 20 && x + w + 20 > q.x && y < q.y + q.h + 20 && y + h + 20 > q.y,
+                  (q) => x < q.x + q.w + 220 && x + w + 220 > q.x && y < q.y + q.h + 120 && y + h + 120 > q.y,
                 ) &&
                 !S.gws.some((g) => g.x > x - 70 && g.x < x + w + 70 && g.y > y - 35 && g.y < y + h + 35)
               ) {
@@ -1256,11 +1265,13 @@
         } else {
           o = E.newNode(k, uniq(S.nodes, E.KINDS[k].name), x, y, (zoneAt(x, y) || {}).id || null);
           S.nodes.push(o);
+          if (o.zone) E.hold(S, E.find(S, o.zone), o);
         }
       }
       sel = o.id;
       wire = null;
     });
+    seen(E.find(S, o.zone) || o);
     go("set");
   }
   $("#pal").addEventListener("click", (e) => {
@@ -1449,6 +1460,7 @@
       if (n.id === d.id || d.size) {
         const z = zoneAt(n.x, n.y);
         n.zone = z ? z.id : null;
+        if (z && !d.size) E.hold(S, z, n);
       }
     });
     tour = null;

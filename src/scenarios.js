@@ -949,6 +949,16 @@ const Scenarios = (() => {
       },
     },
   ];
-  return Object.assign(E, { EX, TOUR, MISSIONS, FAULTS, LESSONS });
+  // 좌표는 작게 적어 두고, 밖으로 내보낼 때 구역을 넉넉하게 넓힌다
+  const ample = (f) => () => E.roomy(f()),
+    each = (list) => list.map((m) => ({ ...m, make: ample(m.make) }));
+  return Object.assign(E, {
+    // full은 장비가 많아 넓히면 글자가 너무 작아지므로 그대로 둔다
+    EX: Object.fromEntries(Object.entries(EX).map(([k, f]) => [k, k === "full" ? f : ample(f)])),
+    TOUR: each(TOUR),
+    MISSIONS: each(MISSIONS),
+    FAULTS: each(FAULTS),
+    LESSONS: each(LESSONS),
+  });
 })();
 if (typeof module !== "undefined") module.exports = Scenarios;

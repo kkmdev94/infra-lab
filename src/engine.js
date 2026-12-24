@@ -688,6 +688,75 @@ const Engine = (() => {
     ...o,
   });
   const newZone = (name, role, x, y, w, h) => ({ id: uid("z"), name, role, x, y, w, h });
+
+  /* 구역 크기: 좁으면 넓히고, 옆에 있던 것은 겹치지 않게 밀어낸다 */
+  const BOX = { w: 158, h: 54 }, // 그림 속 장비 상자 크기
+    ZONE = { w: 370, h: 230 }, // 새 구역 크기. 장비가 두 줄로 들어간다
+    AREA = { w: 2200, h: 1300 };
+  function grow(s, z, w, h) {
+    const all = [...s.zones, ...s.gws, ...s.nodes],
+      old = all.map((o) => [o, o.x, o.y]),
+      size = [z.w, z.h];
+    const stretch = (p, d, q, e, to) => {
+      const was = z[p] + z[d],
+        end = z[p] + to;
+      if (end <= was) return;
+      z[d] = to;
+      const zs = s.zones.filter((o) => o !== z && o[p] >= was),
+        free = [...s.gws, ...s.nodes.filter((n) => !find(s, n.zone))].filter((o) => o[p] >= was);
+      const near = (a, b) => a < z[q] + z[e] + 10 && b > z[q] - 10;
+      const push = Math.max(
+        0,
+        ...zs.filter((o) => near(o[q], o[q] + o[e])).map((o) => end + 40 - o[p]),
+        ...free.filter((o) => near(o[q] - BOX[e] / 2, o[q] + BOX[e] / 2)).map((o) => end + 35 - (o[p] - BOX[d] / 2)),
+      );
+      const ids = zs.map((o) => o.id);
+      [...zs, ...free, ...s.nodes.filter((n) => ids.includes(n.zone))].forEach((o) => (o[p] += push));
+    };
+    stretch("x", "w", "y", "h", w);
+    stretch("y", "h", "x", "w", h);
+    const fits = all.every((o) => o.x + (o.w || 80) <= AREA.w && o.y + (o.h || 30) <= AREA.h);
+    if (!fits) {
+      old.forEach(([o, x, y]) => Object.assign(o, { x, y }));
+      [z.w, z.h] = size;
+    }
+    return fits;
+  }
+  function spot(s, z, skip) {
+    // 구역 안의 빈자리
+    const busy = (x, y) =>
+      [...s.nodes, ...s.gws].some(
+        (o) => o.id !== skip && Math.abs(o.x - x) < BOX.w + 6 && Math.abs(o.y - y) < BOX.h + 6,
+      );
+    for (let y = z.y + 80; y <= z.y + z.h - 30; y += 10)
+      for (let x = z.x + (z.w < 330 ? z.w / 2 : 100); x <= z.x + z.w - 85; x += 10) if (!busy(x, y)) return [x, y];
+    return null;
+  }
+  function seat(s, z, skip) {
+    // 빈자리가 없으면 구역을 넓혀서라도 자리를 만든다
+    for (let i = 0; i < 6; i++) {
+      const p = spot(s, z, skip);
+      if (p) return p;
+      const wide = () => grow(s, z, Math.max(ZONE.w, z.w + 170), z.h),
+        tall = () => grow(s, z, z.w, Math.max(150, z.h + 60)),
+        [a, b] = z.w < 330 || z.h > z.w * 1.2 ? [wide, tall] : [tall, wide];
+      if (!a() && !b()) return null;
+    }
+    return null;
+  }
+  function hold(s, z, n) {
+    // 장비가 구역 밖으로 삐져나오지 않게
+    n.x = Math.max(n.x, z.x + BOX.w / 2 + 10);
+    n.y = Math.max(n.y, z.y + 75);
+    return grow(s, z, Math.max(z.w, n.x + BOX.w / 2 + 15 - z.x), Math.max(z.h, n.y + BOX.h / 2 + 15 - z.y));
+  }
+  function roomy(s) {
+    // 예제의 구역을 장비 두 줄 크기로. 이미 세로로 긴 인터넷 구역은 그대로 둔다
+    s.zones.forEach((z) => {
+      if (z.role !== "internet" || z.h < 400) grow(s, z, Math.max(z.w, ZONE.w), Math.max(z.h, ZONE.h));
+    });
+    return s;
+  }
   const allow = (src, dst, port) => ({ act: "allow", src, dst, port });
 
   /* 바꿔 보기: 후보를 하나씩 적용해 결과를 비교 */
@@ -698,18 +767,6 @@ const Engine = (() => {
     authz: "권한 확인 넣기",
     mail: "첨부 실행을 막고 메일 교육하기",
   };
-  function spot(s, z) {
-    // 구역 안 빈자리. 없으면 구역을 늘린다
-    const near = (y) =>
-      s.nodes.some((n) => n.zone === z.id && Math.abs(n.y - y) < 60 && Math.abs(n.x - (z.x + z.w / 2)) < 150);
-    let y = z.y + 75;
-    while (near(y) && y < z.y + z.h - 30) y += 5;
-    if (near(y)) {
-      z.h += 65;
-      y = z.y + z.h - 35;
-    }
-    return [z.x + z.w / 2, y];
-  }
   function openWay(s, a, b, port) {
     // a → b 길에 필요한 규칙만 추가
     const p = paths(s, a.zone, b.zone)[0] || [];
@@ -722,7 +779,7 @@ const Engine = (() => {
   function addProxy(s, web, was) {
     const dmz = s.zones.find((z) => z.role === "dmz" && z.id !== web.zone && z.id !== was.zone);
     if (!dmz) return false;
-    const [px, py] = spot(s, dmz),
+    const [px, py] = seat(s, dmz) || [dmz.x + 100, dmz.y + 80],
       port = web.up.port,
       p = newNode("proxy", "리버스 프록시", px, py, dmz.id, { up: { id: was.id, port } });
     s.nodes.push(p);
@@ -742,19 +799,23 @@ const Engine = (() => {
     if (has(s, kind)) return;
     const z = find(s, host.zone);
     if (!z) return;
-    const [x, y] = spot(s, z);
+    const [x, y] = seat(s, z) || [z.x + 100, z.y + 80];
     s.nodes.push(newNode(kind, KINDS[kind].name, x, y, z.id));
   }
   function splitDb(s, db) {
     if (!s.nodes.some((n) => n.zone === db.zone && n.id !== db.id && !KINDS[n.kind].mg)) return false;
     const home = s.zones.find((z) => z.id === db.zone);
-    const x = Math.min(Math.max(...s.zones.map((z) => z.x + z.w)) + 190, 1200);
-    const z = newZone("DB 존", "db", x, home.y, 190, 150);
-    const g = newGw("fw", "DB 방화벽", x - 95, home.y + 75, [home.id, z.id]);
+    // 맨 오른쪽에 놓고, 자리가 모자라면 맨 아래에 놓는다
+    const right = Math.max(...s.zones.map((z) => z.x + z.w), ...s.gws.map((o) => o.x + BOX.w / 2)),
+      low = Math.max(...s.zones.map((z) => z.y + z.h), ...s.gws.map((o) => o.y + BOX.h / 2)),
+      side = right + 230 + ZONE.w <= AREA.w,
+      [x, y] = side ? [right + 230, home.y] : [home.x, Math.min(low + 125, AREA.h - ZONE.h)];
+    const z = newZone("DB 존", "db", x, y, ZONE.w, ZONE.h);
+    const g = newGw("fw", "DB 방화벽", side ? x - 115 : x + 100, side ? y + 115 : y - 62, [home.id, z.id]);
     s.nodes.filter((n) => n.up && n.up.id === db.id).forEach((n) => g.rules.push(allow(n.id, db.id, DB)));
     s.zones.push(z);
     s.gws.push(g);
-    Object.assign(db, { zone: z.id, x: z.x + z.w / 2, y: z.y + 85 });
+    Object.assign(db, { zone: z.id, x: z.x + 100, y: z.y + 115 });
     return true;
   }
   function whatIf(s0, starts, bad = false) {
@@ -1065,6 +1126,13 @@ const Engine = (() => {
     newNode,
     newGw,
     newZone,
+    BOX,
+    ZONE,
+    AREA,
+    grow,
+    seat,
+    hold,
+    roomy,
     allow,
     isNet,
   };

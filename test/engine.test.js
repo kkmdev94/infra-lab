@@ -625,3 +625,66 @@ test("가이드: 라우터는 방화벽 바깥이면 좋은 자리, 방화벽이
   g(s, "방화벽").rules = [];
   A.equal(G.place(s, g(s, "라우터")).level, "bad");
 });
+
+/* 구역 크기 */
+const boxes = (s) => [
+  ...s.zones.map((z) => ({ n: z.name, l: z.x, t: z.y, r: z.x + z.w, b: z.y + z.h })),
+  ...s.gws.map((o) => ({ n: o.name, l: o.x - 79, t: o.y - 27, r: o.x + 79, b: o.y + 27 })),
+];
+const clash = (s) => {
+  const l = boxes(s),
+    out = [];
+  l.forEach((a, i) =>
+    l.slice(i + 1).forEach((b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b && out.push(a.n + "/" + b.n)),
+  );
+  s.nodes.forEach((v) => {
+    const z = E.find(s, v.zone);
+    if (z && (v.x - 79 < z.x || v.x + 79 > z.x + z.w || v.y - 27 < z.y || v.y + 27 > z.y + z.h)) out.push(v.name);
+  });
+  return out;
+};
+test("모든 예제와 문제: 구역이 넉넉하고 서로 겹치지 않음", () => {
+  const all = [...Object.entries(E.EX), ...[E.TOUR, E.MISSIONS, E.FAULTS, E.LESSONS].flat().map((m) => [m.t, m.make])];
+  all.forEach(([k, f]) => {
+    const s = f();
+    A.deepEqual(clash(s), [], k);
+    s.zones.forEach((z) => A(k === "full" || z.role === "internet" || (z.w >= 370 && z.h >= 230), k + " " + z.name));
+  });
+});
+test("꽉 찬 구역에 계속 넣으면 넓어지고 겹치지 않음", () => {
+  const s = E.EX.shop(),
+    z = s.zones[1],
+    h0 = z.h;
+  for (let i = 0; i < 20; i++) {
+    const p = E.seat(s, z);
+    A(p, i + "번째 자리");
+    s.nodes.push(E.newNode("web", "추가 " + i, p[0], p[1], z.id));
+    A.deepEqual(clash(s), [], i + "번째");
+  }
+  A(z.h > h0);
+});
+test("그림 끝에 닿으면 넓히지 않고 그대로 둠", () => {
+  const s = E.EX.shop(),
+    b = JSON.stringify(s);
+  A.equal(E.grow(s, s.zones[0], 1700, 230), false);
+  A.equal(JSON.stringify(s), b);
+});
+test("구역 끝에 걸친 장비는 구역이 품음", () => {
+  const s = E.EX.shop(),
+    z = s.zones[1],
+    v = n(s, "WEB");
+  Object.assign(v, { x: z.x + z.w - 5, y: z.y + z.h - 5 });
+  E.hold(s, z, v);
+  A.deepEqual(clash(s), []);
+});
+
+test("바꿔 보기를 적용한 그림도 겹치지 않음", () => {
+  Object.entries(E.EX).forEach(([k, f]) => {
+    const s = f();
+    s.nodes
+      .filter((v) => v.kind !== "user")
+      .forEach((v) =>
+        E.whatIf(s, [v.id], true).list.forEach((x) => A.deepEqual(clash(x.state), [], k + " " + x.label)),
+      );
+  });
+});
