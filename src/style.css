@@ -483,6 +483,102 @@ main {
   color: var(--sub);
   background: var(--bg);
 }
+/* 제출과 채점 */
+#coach p.todo {
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--amb);
+  background: var(--ambbg);
+  font-weight: 700;
+}
+.life {
+  color: var(--red);
+  font-weight: 700;
+}
+.res {
+  margin: 7px 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.res.yes {
+  color: #fff;
+  background: var(--grn);
+}
+.res.no {
+  color: #fff;
+  background: var(--red);
+}
+.res.re {
+  color: var(--amb);
+  background: var(--ambbg);
+}
+.res.see {
+  color: var(--grn);
+  background: var(--grnbg);
+}
+.mk {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 6px;
+}
+.mk:has(li:nth-child(4)) {
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+}
+.mk li {
+  display: flex;
+  gap: 9px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.mk li > b {
+  flex: none;
+  width: 18px;
+  text-align: center;
+  color: var(--sub);
+}
+.mk .y {
+  border-color: var(--grn);
+  background: var(--grnbg);
+}
+.mk .y > b {
+  color: var(--grn);
+}
+.mk .x {
+  border-color: var(--red);
+  background: var(--redbg);
+}
+.mk .x > b,
+.mk em {
+  color: var(--red);
+}
+.mk em {
+  font-style: normal;
+}
+.mk.old {
+  opacity: 0.6;
+}
+.steps {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+/* 내용이 길어도 단추는 늘 보인다 */
+#coach .bar {
+  position: sticky;
+  bottom: -10px;
+  padding: 6px 0;
+  background: #fff;
+}
+#coach .big {
+  font-size: 15px;
+  font-weight: 700;
+  padding: 7px 18px;
+}
 /* 놓을 자리와 연결 가이드 */
 .gd {
   border: 1px solid #a9c9dd;

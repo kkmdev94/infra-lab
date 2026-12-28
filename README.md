@@ -18,7 +18,7 @@ _A browser-based sandbox for learning network architecture: draw a diagram, edit
 - **고장 내 보기:** 장비를 하나씩 꺼서 서비스가 버티는지 보고, 이중화를 연습합니다.
 - **바꿔 보기:** 장비나 설정을 하나 바꿨을 때 피해가 얼마나 줄어드는지 비교합니다.
 - **1분 체험:** 처음 열면 같은 서점을 한 구역에 뒀을 때와 나눴을 때를 비교해 보여줍니다.
-- **배우기:** 기초 따라하기 6개, 연습문제 11개, 고장 찾기 6개가 있습니다.
+- **배우기:** 기초 따라하기 6개, 연습문제 11개, 고장 찾기 6개가 있습니다. 문제는 제출하면 채점되고, 틀린 곳과 이유를 그림에 표시합니다. 3번 틀리면 정답을 볼 수 있습니다.
 - **두 구성 비교:** 바꾸기 전과 후를 한 화면에서 봅니다.
 
 ![놓을 자리 안내 화면](docs/guide.png)
@@ -58,11 +58,12 @@ npm run build    # 파일 하나로 합치기: dist/infra-lab.html
 | `src/engine.js`       | 통신 경로, 해킹 확산, 개선안 계산 (화면과 분리) |
 | `src/scenarios.js`    | 예제, 기초 과정, 연습문제, 고장 찾기            |
 | `src/guide.js`        | 장비별 추천 자리와 연결법, 지금 그림 점검       |
+| `src/answers.js`      | 문제 채점, 틀린 이유, 정답                      |
 | `src/texts.js`        | 색, 아이콘, 막힌 이유 설명                      |
 | `src/ui.js`           | 화면                                            |
 | `test/engine.test.js` | 계산 시험                                       |
 
-장비를 추가하려면 `catalog.js`와 `guide.js`에, 문제를 추가하려면 `scenarios.js`에 항목을 하나 넣으면 됩니다.
+장비를 추가하려면 `catalog.js`와 `guide.js`에, 문제를 추가하려면 `scenarios.js`와 `answers.js`에 항목을 하나씩 넣으면 됩니다.
 
 ## 계산 방식과 한계
 

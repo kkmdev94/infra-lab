@@ -1133,6 +1133,8 @@ const Engine = (() => {
     seat,
     hold,
     roomy,
+    splitDb,
+    addProxy,
     allow,
     isNet,
   };

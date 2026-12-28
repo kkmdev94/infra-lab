@@ -688,3 +688,59 @@ test("바꿔 보기를 적용한 그림도 겹치지 않음", () => {
       );
   });
 });
+
+const Q = require("../src/answers.js");
+const TASKS = [...E.MISSIONS, ...E.FAULTS];
+TASKS.forEach((m) => {
+  test("정답을 넣으면 정답 처리: " + m.title, () => {
+    const a = Q.solve(m);
+    A(
+      Q.grade(m, a.state).every((x) => x.ok),
+      JSON.stringify(Q.grade(m, a.state)),
+    );
+    A(a.diff.length && a.steps.length > 1);
+    A.deepEqual(E.tidy(E.parse(JSON.stringify(a.state))), a.state);
+  });
+  test("틀리면 조건마다 이유가 나옴: " + m.title, () => {
+    const s = m.make();
+    A.equal(Q.LIST[m.id].miss.length, m.check(s).length);
+    const look = (t) => {
+      const before = JSON.stringify(t);
+      Q.grade(m, t).forEach((x) => {
+        A.equal(!!x.why, !x.ok, x.text);
+        A(!/undefined|null|NaN|아직 만족하지/.test(x.why), x.text + ": " + x.why);
+        x.at.forEach((id) => A(E.find(t, id), "없는 장비를 가리킴"));
+      });
+      A.equal(JSON.stringify(t), before);
+    };
+    look(s);
+    A(Q.grade(m, s).some((x) => !x.ok && x.at.length) || m.id === "m6", "그림에 표시할 자리가 없음");
+    // 장비를 지우거나, 끄거나, 구역 밖에 두거나, 모두 허용해도 멈추지 않고 이유를 말한다
+    [s, Q.solve(m).state].forEach((base) => {
+      base.nodes.concat(base.gws).forEach((o) => {
+        [
+          (t) => {
+            t.nodes = t.nodes.filter((x) => x.id !== o.id);
+            t.gws = t.gws.filter((x) => x.id !== o.id);
+          },
+          (t) => (E.find(t, o.id).off = true),
+          (t) => (E.find(t, o.id).zone = null),
+          (t) => (E.find(t, o.id).ports = []),
+          (t) => (E.find(t, o.id).up = null),
+          (t) => (E.find(t, o.id).weak = E.W({ pw: true, app: true, admin: true })),
+          (t) => (E.find(t, o.id).weak = E.W()),
+        ].forEach((f, i) => {
+          if (i > 1 && base.gws.includes(o)) return;
+          const t = E.clone(base);
+          f(t);
+          look(E.tidy(t));
+        });
+      });
+      const t = E.clone(base);
+      t.gws.forEach((x) => x.rules.unshift(E.allow("any", "any", "any")));
+      look(t);
+      t.gws.forEach((x) => (x.rules = []));
+      look(t);
+    });
+  });
+});

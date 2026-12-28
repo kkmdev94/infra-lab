@@ -24,6 +24,8 @@
     mission = null,
     step = 0,
     answer = null,
+    sub = null, // 마지막 제출 결과
+    ans = null, // 열어 본 정답
     wire = null,
     tie = null,
     tying = false,
@@ -34,6 +36,7 @@
     undo = [],
     redo = [],
     drag = null;
+  const tries = {}; // 문제마다 틀린 횟수
   let fresh = !saved; // 처음 온 사람에게는 1분 체험을 먼저 보여준다
   const done = new Set(readJson(KEY + "-done", readJson(OLD + "-done", [])));
   function readJson(k, d) {
@@ -109,7 +112,7 @@
     wire = null;
     mission = m;
     step = 0;
-    answer = null;
+    answer = sub = ans = null;
     test = { a: "", b: "", p: 443, r: null };
     hack = { on: false, starts: [], first: null, worst: hack.worst };
     after();
@@ -362,8 +365,24 @@
     }
     return o.join("") + X.join("");
   }
+  // 제출해서 틀린 곳은 빨강, 정답 그림에서 바뀐 곳은 초록으로 두른다
+  function rings() {
+    const [ids, c, t] = showing()
+      ? [ans.diff, "#1e6b4a", "바뀐 곳"]
+      : sub && !sub.all && sub.shape === shape()
+        ? [[...new Set(sub.v.flatMap((x) => x.at))], "#b3261e", "틀린 곳"]
+        : [[]];
+    return ids
+      .map((id) => E.find(S, id))
+      .filter(Boolean)
+      .map(
+        (o) =>
+          `<g class="ring" pointer-events="none"><rect x="${o.x - NW / 2 - 7}" y="${o.y - NH / 2 - 7}" width="${NW + 14}" height="${NH + 14}" rx="12" fill="none" stroke="${c}" stroke-width="4"/><rect x="${o.x + NW / 2 - 62}" y="${o.y - NH / 2 - 20}" width="66" height="23" rx="5" fill="${c}"/><text x="${o.x + NW / 2 - 29}" y="${o.y - NH / 2 - 4}" text-anchor="middle" font-size="13.500" font-weight="700" fill="#fff">${t}</text></g>`,
+      )
+      .join("");
+  }
   function draw() {
-    $("#cv").innerHTML = mapSvg();
+    $("#cv").innerHTML = mapSvg() + rings();
     $("#cap").textContent = S.title ? `예제: ${S.title}` : "";
     $("#cv").classList.toggle("tying", tying);
     const v = E.service(S),
@@ -623,6 +642,64 @@
       `<h3>${t} <span class="sub">${list.filter((x) => done.has(x.id)).length}/${list.length}</span></h3><p class="sub">${sub}</p>${list.map((x, i) => `<div class="box row"><div><b>${i + 1}. ${x.title}</b> ${done.has(x.id) ? `<span class="ok">완료</span>` : ""}<br><span class="sub">${d(x)}</span></div><button data-act="m:${x.id}">시작</button></div>`).join("")}`;
     return `<h2>배우기</h2><p class="sub">시작하면 지금 그림이 바뀝니다. 되돌리기로 돌아올 수 있습니다.</p>${part("기초 따라하기", "처음이면 여기부터 순서대로 해 보세요.", E.LESSONS, (x) => x.sum)}${part("연습문제", "배운 것으로 직접 구성해 봅니다.", E.MISSIONS, (x) => x.goal)}${part("고장 찾기", "증상만 보고 원인을 찾아 고칩니다.", E.FAULTS, (x) => x.goal)}`;
   }
+  /* ----- 제출과 채점 ----- */
+  // 자리만 옮긴 것은 같은 그림으로 본다
+  const shape = () => JSON.stringify(S, (k, v) => (["x", "y", "w", "h"].includes(k) ? undefined : v));
+  const showing = () => !!ans && ans.shape === shape();
+  function submit() {
+    const m = task(),
+      v = Answers.grade(m, S),
+      all = v.every((x) => x.ok);
+    sub = { v, all, shape: shape() };
+    if (all) {
+      finish(m.id);
+      tries[m.id] = 0;
+      ans = null;
+    } else tries[m.id] = (tries[m.id] || 0) + 1;
+    draw();
+    panel();
+    $("#coach").scrollTop = 0;
+    toast(all ? "정답입니다!" : `틀렸어요. 못 맞춘 조건이 ${v.filter((x) => !x.ok).length}개 있어요.`);
+  }
+  function openAnswer() {
+    const a = Answers.solve(task());
+    ans = { ...a, mine: JSON.stringify(S), shape: "" };
+    coach();
+    $("#coach").scrollTop = 0;
+  }
+  function showAnswer(on) {
+    if (on) ans.mine = JSON.stringify(S);
+    change(() => (S = on ? E.clone(ans.state) : JSON.parse(ans.mine)));
+    if (on) ans.shape = shape();
+    draw();
+    coach();
+    fit();
+  }
+  function taskCard(m, open, next, end) {
+    const f = E.FAULTS.includes(m),
+      n = tries[m.id] || 0,
+      left = Math.max(0, Answers.TRIES - n),
+      old = !!sub && !sub.all && sub.shape !== shape(),
+      head = `<div class="ch"><span>${f ? "고장 찾기" : "연습문제"}</span><span class="life" aria-label="정답 보기까지 남은 기회 ${left}번">${sub && sub.all ? "" : `남은 기회 ${"●".repeat(left)}${"○".repeat(Answers.TRIES - left)}`}</span></div><b>${m.title}</b>`;
+    if (ans)
+      return `${head}<div class="res see">정답 보기</div><ol class="steps">${ans.steps.map((x) => `<li>${x}</li>`).join("")}</ol>${m.cause ? `<p>${m.cause}</p>` : ""}${showing() ? `<p class="sub">지금 보이는 그림이 정답 예시예요. 초록 테두리가 바뀐 곳이고, 누르면 설정을 볼 수 있어요.</p>` : ""}<div class="bar">${showing() ? `<button class="key" data-c="mine2">내 그림으로 돌아가기</button>` : `<button class="key" data-c="show">정답 그림 보기</button><button data-c="shut">정답 닫기</button>`}<button data-c="again">처음부터 직접 풀기</button><button data-c="list">목록</button></div>`;
+    if (sub && sub.all)
+      return `${head}<div class="res yes">○ 정답입니다!</div>${m.cause ? `<p>${m.cause}</p>` : ""}<ul class="mk">${sub.v.map((x) => `<li class="y"><b>○</b><span>${x.text}</span></li>`).join("")}</ul><div class="bar">${next(f ? E.FAULTS : E.MISSIONS)}${end}</div>`;
+    const bad = sub ? sub.v.filter((x) => !x.ok).length : 0,
+      list = sub
+        ? `<ul class="mk ${old ? "old" : ""}">${sub.v.map((x) => `<li class="${x.ok ? "y" : "x"}"><b>${x.ok ? "○" : "✕"}</b><span>${x.text}${x.ok ? "" : `<br><em>${esc(x.why)}</em>`}</span></li>`).join("")}</ul>`
+        : `<ul class="mk">${m
+            .check(S)
+            .map(([t], i) => `<li><b>${i + 1}</b><span>${t}</span></li>`)
+            .join("")}</ul>`;
+    return `${head}<p>${m.goal}</p>${
+      !sub
+        ? `<p class="sub">아래 조건을 모두 만족하게 고친 뒤 제출하세요.</p>`
+        : old
+          ? `<div class="res re">그림을 바꿨어요. 다시 제출해 보세요. 아래는 지난 결과예요.</div>`
+          : `<div class="res no">✕ 틀렸어요. ${sub.v.length}개 중 ${bad}개를 못 맞췄어요.${sub.v.some((x) => x.at.length) ? " 그림의 빨간 테두리를 보세요." : ""}</div>`
+    }${list}<details ${open ? "open" : ""}><summary>힌트 보기</summary><p>${m.hint}</p></details><div class="bar"><button class="key big" data-c="submit">제출하기</button>${left ? "" : `<button class="big" data-c="answer">정답 보기</button>`}${end}</div>${left ? `<p class="sub">${Answers.TRIES}번 틀리면 정답을 볼 수 있어요.</p>` : `<p class="sub">정답을 봐도 되고, 계속 풀어도 돼요.</p>`}`;
+  }
   // 그림 위에 떠 있는 안내 카드. 어느 탭에 있어도 지금 할 일이 보인다
   function coach() {
     const c = $("#coach"),
@@ -649,14 +726,10 @@
         ok = p.check ? p.check(S, { test, hack }) : p.quiz ? answer === p.quiz.ok : true,
         last = step === m.steps.length - 1;
       if (last && ok) finish(m.id);
-      c.innerHTML = `<div class="ch"><span>기초 ${E.LESSONS.indexOf(m) + 1}. ${m.title}</span><span>${step + 1} / ${m.steps.length}</span></div><b>${p.t}</b>${p.quiz ? `<p>${p.quiz.q}</p><div class="qa">${p.quiz.a.map((a, i) => `<button data-c="ans:${i}" class="${answer === i ? (i === p.quiz.ok ? "right" : "wrong") : ""}">${a}</button>`).join("")}</div>${answer === null ? "" : `<p class="${ok ? "ok" : "no"}">${ok ? "맞아요. " + p.quiz.why : "다시 생각해 보세요."}</p>`}` : `<p>${p.d}</p>`}${p.check ? `<p class="${ok ? "ok" : "wait"}">${ok ? "잘했어요!" : "아직이에요. 해 보면 자동으로 확인돼요."}</p>` : ""}
+      c.innerHTML = `<div class="ch"><span>기초 ${E.LESSONS.indexOf(m) + 1}. ${m.title}</span><span>${step + 1} / ${m.steps.length}</span></div><b>${p.t}</b>${p.quiz ? `<p>${p.quiz.q}</p><div class="qa">${p.quiz.a.map((a, i) => `<button data-c="ans:${i}" class="${answer === i ? (i === p.quiz.ok ? "right" : "wrong") : ""}">${a}</button>`).join("")}</div>${answer === null ? "" : `<p class="${ok ? "ok" : "no"}">${ok ? "맞아요. " + p.quiz.why : "다시 생각해 보세요."}</p>`}` : `<p>${p.d}</p>`}${p.check ? `<p class="${ok ? "ok" : "todo"}">${ok ? "잘했어요!" : "할 일이 남았어요. 해 보면 자동으로 확인돼요."}</p>` : ""}
       <div class="bar"><button data-c="back" ${step ? "" : "disabled"}>이전</button>${last ? (ok ? next(E.LESSONS) || `<button class="key" data-c="to:m1">연습문제 풀러 가기</button>` : "") : `<button class="key" data-c="next" ${ok ? "" : "disabled"}>다음</button>`}<button data-c="list">목록</button></div>`;
     } else {
-      const v = m.check(S),
-        all = v.every((x) => x[1]),
-        f = E.FAULTS.includes(m);
-      if (all) finish(m.id);
-      c.innerHTML = `<div class="ch"><span>${f ? "고장 찾기" : "연습문제"}</span><span>${v.filter((x) => x[1]).length} / ${v.length}</span></div><b>${m.title}</b><p>${m.goal}</p><ul class="pl">${v.map(([t, ok]) => `<li><span class="${ok ? "ok" : "wait"}">${ok ? "완료" : "아직"}</span> ${t}</li>`).join("")}</ul>${all ? `<p class="ok"><b>${f ? "고쳤습니다!" : "풀었습니다!"}</b> ${m.cause || ""}</p>` : `<details ${open ? "open" : ""}><summary>힌트 보기</summary><p>${m.hint}</p></details>`}<div class="bar">${all ? next(f ? E.FAULTS : E.MISSIONS) : ""}${end}</div>`;
+      c.innerHTML = taskCard(m, open, next, end);
     }
   }
   function showTour(i) {
@@ -687,6 +760,13 @@
     if (k === "list") {
       mission = null;
       go("mission");
+    } else if (k === "submit") submit();
+    else if (k === "answer") openAnswer();
+    else if (k === "show") showAnswer(true);
+    else if (k === "mine2") showAnswer(false);
+    else if (k === "shut") {
+      ans = null;
+      coach();
     } else if (k === "again") start(mission);
     else if (k === "to") start(v);
     else if (k === "ans") {
