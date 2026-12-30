@@ -45,7 +45,7 @@ const Guide = (() => {
       },
     },
     pc: {
-      at: "내부 존 (재택 PC는 인터넷)",
+      at: "사무실 존이나 내부 존 (재택 PC는 인터넷)",
       link: "구역에 놓으면 끝이에요. 서버를 관리하는 PC라면 방화벽에 그 PC → 서버의 관리 포트만 허용하세요.",
       tip: "서버와 PC는 구역을 나누면 더 좋아요. PC가 악성코드에 걸려도 서버로 바로 못 갑니다.",
       way: ["*", "방화벽", "서버"],
@@ -166,7 +166,7 @@ const Guide = (() => {
       },
     },
     ad: {
-      at: "내부 존 (가능하면 관리 구역을 따로)",
+      at: "관리 존 (없으면 내부 존)",
       link: "직원 PC에서 로그인에 필요한 통신만 받고, 관리 접속(3389)은 관리자만 허용하세요.",
       tip: "회사 계정이 전부 들어 있어요. 여기가 뚫리면 회사 PC가 전부 넘어갈 수 있어요.",
       z: {
@@ -177,8 +177,8 @@ const Guide = (() => {
       },
     },
     dev: {
-      at: "내부 존 (운영 서버와 다른 구역)",
-      link: "'내부 존'을 하나 더 만들어 개발용으로 쓰고, 운영 쪽으로 가는 길은 막아 두세요.",
+      at: "개발 존 (운영 서버와 다른 구역)",
+      link: "'개발 존'에 두고, 운영 쪽으로 가는 길은 막아 두세요.",
       tip: "개발 서버는 관리가 느슨해서 먼저 뚫리는 일이 많아요. 진짜 고객정보도 넣지 마세요.",
       z: { internal: good("안쪽이 맞아요."), cloud: ok("클라우드에 개발 환경을 따로 두는 것도 흔해요.") },
     },
@@ -193,14 +193,14 @@ const Guide = (() => {
       },
     },
     pam: {
-      at: "내부 존 (관리 구역)",
+      at: "관리 존 (없으면 내부 존)",
       link: "방화벽에 '접근제어 → 서버 22·3389'를 허용하고, 서버마다 '서버 접근제어로만 관리 접속'을 켜세요.",
       tip: "직원 PC → 서버로 바로 가는 관리 규칙은 지워야 의미가 있어요.",
       way: ["관리자 PC", "*", "방화벽", "서버"],
       z: mgmt,
     },
     dbac: {
-      at: "내부 존 (관리 구역)",
+      at: "관리 존 (없으면 내부 존)",
       link: "방화벽에 'DB 접근제어 → DB 3306'을 허용하고, DB에서 'DB 접근제어로만 접속'을 켜세요.",
       way: ["DB 담당자", "*", "방화벽", "DB"],
       z: { ...mgmt, db: good("DB 바로 앞에 두는 구성도 흔해요.") },
@@ -260,13 +260,13 @@ const Guide = (() => {
       tip: "열쇠를 금고 안에 같이 두면 금고가 털릴 때 열쇠도 같이 털려요.",
       z: {
         ...mgmt,
-        db: bad("금고 안에 열쇠를 같이 둔 셈이에요. 내부 존의 관리 구역으로 옮기세요."),
+        db: bad("금고 안에 열쇠를 같이 둔 셈이에요. 관리 존으로 옮기세요."),
         cloud: good("클라우드형 키 관리도 흔해요."),
       },
     },
     backup: {
-      at: "내부 존 (원본 서버와 다른 구역)",
-      link: "'내부 존'을 하나 더 만들어 따로 두고, 지킬 서버에서 '백업 받기'를 켜세요.",
+      at: "백업 존 (원본 서버와 다른 구역)",
+      link: "'백업 존'을 만들어 따로 두고, 지킬 서버에서 '백업 받기'를 켜세요.",
       tip: "원본과 같은 구역이면 랜섬웨어에 같이 당할 수 있어요.",
       way: ["서버", "방화벽", "*"],
       z: {
@@ -284,7 +284,7 @@ const Guide = (() => {
       z: { ...mgmt, dmz: ok("업데이트를 받아 오는 중계 서버라면 DMZ에 두기도 해요.") },
     },
     siem: {
-      at: "내부 존 (관리 구역)",
+      at: "관리 존 (없으면 내부 존)",
       link: `${NOLINE} 방화벽과 서버에서 '로그를 관제로 보내기'를 켜세요.`,
       tip: "로그를 보내는 장비가 없으면 눈을 감고 있는 것과 같아요.",
       way: ["방화벽·서버 로그", "*", "담당자"],
@@ -322,20 +322,78 @@ const Guide = (() => {
       z: mgmt,
     },
     log: {
-      at: "내부 존 (관리 구역)",
+      at: "관리 존 (없으면 내부 존)",
       link: `${NOLINE} 실제로는 서버와 방화벽이 여기로 기록을 보냅니다.`,
       tip: "기록을 남기는 서버와 떨어뜨려야 해커가 흔적을 못 지워요.",
       z: mgmt,
     },
-    nms: { at: "내부 존 (관리 구역)", link: `${NOLINE} 실제로는 여기서 장비마다 상태를 물어봅니다.`, z: mgmt },
+    nms: { at: "관리 존 (없으면 내부 존)", link: `${NOLINE} 실제로는 여기서 장비마다 상태를 물어봅니다.`, z: mgmt },
     scan: {
-      at: "내부 존 (관리 구역)",
+      at: "관리 존 (없으면 내부 존)",
       link: `${NOLINE} 실제로는 검사할 때만 서버로 가는 길을 열어 둡니다.`,
       tip: "모든 서버에 닿는 장비라, 뚫리면 지도를 통째로 넘겨주는 셈이에요.",
       z: mgmt,
     },
     ntp: { at: "내부 존", link: `${NOLINE} 실제로는 모든 장비가 여기에 시간을 물어봅니다.`, z: mgmt },
   };
+  Object.assign(NODE, {
+    kiosk: {
+      at: "사무실 존 (직원 PC와 다른 VLAN)",
+      link: "직원 PC와 VLAN 번호를 다르게 주고, 꼭 필요한 서버로 가는 규칙만 넣으세요.",
+      tip: "손님이 직접 만지는 단말이라 회사 안쪽으로 가는 길은 막아 두세요.",
+      z: {
+        internal: ok("동작은 해요. 업무 서버와는 구역이나 VLAN을 나누세요."),
+        dmz: ok("손님용 단말만 따로 모은 구역이라면 괜찮아요."),
+      },
+    },
+    ipphone: {
+      at: "사무실 존 (전화용 VLAN)",
+      link: "직원 PC와 VLAN 번호를 다르게 주세요.",
+      tip: "전화를 따로 나누면 통화 품질도 지키고, PC가 감염돼도 전화기로 못 번져요.",
+      z: { internal: ok("동작은 해요. 서버와는 구역이나 VLAN을 나누세요.") },
+    },
+    batch: {
+      at: "내부 존",
+      link: "자료를 가져올 서버까지 선을 긋고, 방화벽에 그 통신만 허용하세요.",
+      way: ["*", "방화벽", "DB"],
+      z: { internal: good("업무 서버와 함께 쓰는 자리예요."), cloud: ok("클라우드에서 돌리는 구성도 있어요.") },
+    },
+    standby: {
+      at: "백업 존 (운영 서버와 다른 구역)",
+      link: "운영 서버에서 여기까지 선을 긋고, 자료를 맞추는 통신만 허용하세요.",
+      tip: "대신하려고 둔 서버라, 운영 서버와 같이 당하지 않게 떨어뜨려 두세요.",
+      way: ["운영 서버", "방화벽", "*"],
+      z: {
+        internal: ok("동작은 해요. 운영 서버와 같이 당하지 않게 구역을 나누면 더 좋아요."),
+        cloud: good("멀리 떨어져 있어 재해에 강해요."),
+      },
+    },
+    cicd: {
+      at: "개발 존이나 관리 존",
+      link: "여기서 운영 서버로 가는 관리 포트만 허용하고, 반대 방향은 막으세요.",
+      tip: "여기가 뚫리면 해커가 만든 프로그램이 운영 서버에 올라갈 수 있어요.",
+      way: ["개발 서버", "*", "방화벽", "운영 서버"],
+      z: {
+        internal: ok("동작은 해요. 업무 서버와는 구역을 나누는 게 좋아요."),
+        cloud: ok("클라우드형 배포 도구도 흔해요."),
+      },
+    },
+    jump: {
+      at: "관리 존 (없으면 내부 존)",
+      link: "관리자 PC → 점프 서버, 점프 서버 → 서버 22·3389 순서로만 허용하세요.",
+      tip: "직원 PC → 서버로 바로 가는 관리 규칙은 지워야 의미가 있어요.",
+      way: ["관리자 PC", "*", "방화벽", "서버"],
+      z: { ...mgmt, dmz: ok("외부에서 관리할 때 DMZ에 두기도 해요. VPN을 같이 쓰세요.") },
+    },
+    crypt: {
+      at: "관리 존 (없으면 내부 존)",
+      link: `${NOLINE} 실제로는 WAS나 DB가 여기에 암호로 바꿔 달라고 요청합니다.`,
+      tip: "열쇠는 여기 말고 암호키 관리 장비에 따로 두세요.",
+      way: ["WAS·DB", "*", "암호키 관리"],
+      z: mgmt,
+    },
+    wips: { at: "관리 존 (없으면 내부 존)", link: `${NOLINE} 실제로는 사무실 천장에 감지기를 달아 씁니다.`, z: mgmt },
+  });
   NODE.laptop = NODE.pc;
   NODE.ndr = NODE.ids;
   NODE.nas = NODE.file;
@@ -414,7 +472,7 @@ const Guide = (() => {
     },
     l3: {
       at: "회사 안쪽, 내부 구역들 사이",
-      link: "방화벽 안쪽에서 여러 내부 구역을 이으세요.",
+      link: "방화벽 안쪽에서 여러 내부 구역을 이으세요. 한 구역을 VLAN으로 나눴다면 그 구역에만 이어도 돼요.",
       tip: "규칙(ACL)이 없으면 모두 통과해요. DB 존 앞에는 방화벽을 두는 게 안전해요.",
       way: ["방화벽", "*", "내부 존"],
     },
@@ -457,11 +515,76 @@ const Guide = (() => {
     cloud: ["WEB, 클라우드에 둔 서버", "회사 안쪽 구역과는 방화벽이나 VPN으로 이으세요."],
     dmz: ["WEB, 리버스 프록시, 메일 서버", "양쪽에 방화벽을 두세요. 인터넷 쪽과 내부 존 쪽을 나눕니다."],
     internal: ["WAS, 파일 서버, 직원 PC, 관리용 장비", "인터넷과 바로 잇지 마세요. DMZ나 VPN을 거치게 합니다."],
+    mgmt: [
+      "서버 접근제어, 점프 서버, 관제, 백신 관리처럼 다른 장비를 관리하는 장비",
+      "관리자만 들어오게 하고, 여기서 각 서버의 관리 포트로 가는 길만 여세요. 여기가 뚫리면 전부 위험해져요.",
+    ],
+    backup: [
+      "백업 서버, 이중화 서버",
+      "운영 서버와 떨어뜨리고, 자료를 받는 통신만 허용하세요. 랜섬웨어에 같이 당하지 않게 합니다.",
+    ],
+    office: [
+      "직원 PC, 노트북, 복합기, 인터넷 전화",
+      "PC, 손님용, 전화처럼 용도마다 VLAN을 나누면 좋아요. 서버로 가는 길은 방화벽을 거치게 하세요.",
+    ],
+    dev: ["개발 서버, 개발자 PC, 배포 서버", "운영 구역으로 가는 길은 막아 두고, 진짜 고객정보는 넣지 마세요."],
+    partner: [
+      "제휴사, 보험사, 카드사 같은 상대 회사의 장비",
+      "VPN이나 방화벽으로 잇고, 연계 서버까지만 들어오게 하세요.",
+    ],
     db: ["DB만", "내부 존과 방화벽으로 잇고, WAS에서 오는 3306만 허용하세요."],
   };
 
   const role = (s, id) => (s.zones.find((z) => z.id === id) || {}).role;
-  const levelOf = (n, r) => (NODE[n.kind].z[r] || bad(BAD[r] || ""))[0];
+  /* 관리·백업·사무실·개발·대외연계 존의 판정. 장비 목록으로 한꺼번에 정한다 */
+  const WATCH = ["ids", "ndr", "honey"],
+    PCS = ["pc", "laptop", "vdi"],
+    THEIRS = ["pc", "laptop", "vdi", "user", "web", "was", "db", "file", "nas", "apigw", "proxy", "relay"];
+  const MORE = {
+    mgmt: [
+      [
+        ["ad", "jump", "cicd", ...Object.keys(NODE).filter((k) => NODE[k].z.internal === mgmt.internal)],
+        good("다른 장비를 관리하는 장비라 관리 존이 딱 맞아요."),
+      ],
+      [["sandbox", "backup", "dns", ...WATCH], ok("괜찮아요. 관리용 장비와 섞이는 게 걱정되면 VLAN을 나누세요.")],
+      [PCS, ok("관리자가 쓰는 PC라면 괜찮아요. 일반 직원 PC는 사무실 존에 두세요.")],
+      [["attacker"], ok("관리 존까지 들어온 위험한 상황이에요.")],
+      [null, bad("관리 존에는 다른 장비를 관리하고 감시하는 장비만 두세요.")],
+    ],
+    backup: [
+      [["backup", "standby"], good("운영 서버와 떨어져 있어 같이 당할 위험이 적어요.")],
+      [["nas", "file", "log", "db", ...WATCH], ok("사본을 보관하는 용도라면 괜찮아요.")],
+      [["attacker"], ok("백업까지 노리는 랜섬웨어 상황이에요.")],
+      [null, bad("백업 존에는 백업과 이중화 장비만 두세요. 다른 장비가 늘면 백업으로 가는 길도 늘어요.")],
+    ],
+    office: [
+      [
+        ["pc", "laptop", "mobile", "vdi", "printer", "kiosk", "ipphone", "nac"],
+        good("직원이 쓰는 기기가 모이는 자리예요."),
+      ],
+      [["cctv", "file", "nas", "edr", "wips", ...WATCH], ok("동작은 해요. 직원 PC와는 VLAN을 나누는 게 좋아요.")],
+      [["attacker"], ok("누가 사무실에 노트북을 몰래 꽂은 상황이에요.")],
+      [null, bad("직원 PC가 악성코드에 걸리면 바로 옆이라 위험해요. 서버 구역으로 옮기세요.")],
+    ],
+    dev: [
+      [["dev", "cicd"], good("운영과 떨어진 자리라 좋아요.")],
+      [
+        [...PCS, "web", "was", "db", "proxy", "apigw", "file", "nas", "batch", "scan", ...WATCH],
+        ok("개발용이라면 괜찮아요. 운영 장비는 여기에 두지 마세요."),
+      ],
+      [["attacker"], ok("개발망이 먼저 뚫린 상황이에요.")],
+      [null, bad("개발 존은 관리가 느슨한 편이에요. 운영에 쓰는 장비는 다른 구역에 두세요.")],
+    ],
+    partner: [
+      [THEIRS, ok("상대 회사의 장비를 나타낸다면 맞아요. 우리 장비라면 우리 구역으로 옮기세요.")],
+      [["attacker"], ok("협력 회사가 먼저 뚫린 상황이에요. 실제로 자주 일어나요.")],
+      [null, bad("여기는 상대 회사 구역이에요. 우리 장비는 우리 구역에 두세요.")],
+    ],
+  };
+  const ruleOf = (kind, r) =>
+    NODE[kind].z[r] || (MORE[r] && MORE[r].find(([l]) => !l || l.includes(kind))[1]) || bad(BAD[r] || "");
+  const INNER = ["internal", "db", "mgmt", "backup", "office", "dev"];
+  const levelOf = (n, r) => ruleOf(n.kind, r)[0];
   // 추천 구역 (그림에 표시할 곳)
   const zonesFor = (s, n) => s.zones.filter((z) => levelOf(n, z.role) === "good");
 
@@ -469,7 +592,7 @@ const Guide = (() => {
   function placeNode(s, n) {
     if (!n.zone) return { level: "none", why: "아직 구역 밖에 있어요. 구역 안으로 끌어다 놓으세요." };
     const r = role(s, n.zone),
-      [level, why] = NODE[n.kind].z[r] || bad(BAD[r]);
+      [level, why] = ruleOf(n.kind, r);
     const mates = s.nodes.filter((m) => m.zone === n.zone && m.id !== n.id),
       prod = mates.find((m) => ["was", "db"].includes(m.kind));
     if (level === "good" && n.kind === "dev" && prod)
@@ -482,6 +605,11 @@ const Guide = (() => {
 
   // 두 구역을 잇는 길들 가운데 이 장비를 지나는 것 (꺼진 장비도 포함)
   const through = (s, g, from, to) => E.paths(s, from, to, true).filter((p) => p.some((h) => h.g.id === g.id));
+  // 한 구역에만 이어져 있어도, 그 구역이 VLAN으로 나뉘어 있으면 제 역할을 한다
+  const turning = (s, g) =>
+    GW[g.kind].mode !== "pass" &&
+    !GW[g.kind].vpn &&
+    g.links.some((id) => new Set(s.nodes.filter((n) => n.zone === id).map((n) => E.vlanOf(s, n))).size > 1);
   function placeGw(s, g) {
     const res = (level, why) => ({ level, why }),
       zs = g.links.map((id) => s.zones.find((z) => z.id === id)).filter(Boolean),
@@ -490,6 +618,7 @@ const Guide = (() => {
       net = facesNet(s, g),
       dbz = zs.find((z) => z.role === "db");
     if (!g.links.length) return res("none", "아직 선이 없어요. 파란 ＋를 끌어 이으세요.");
+    if (g.links.length === 1 && turning(s, g)) return res("good", "같은 구역의 VLAN끼리 이어 주는 자리예요.");
     if (g.links.length === 1) return res("none", "한쪽만 이어져 있어요. 반대쪽도 이어야 통신이 지나갈 수 있어요.");
     if (g.kind === "l2")
       return new Set(zs.map((z) => z.id)).size > 1
@@ -506,7 +635,7 @@ const Guide = (() => {
         ? res("bad", "인터넷과 바로 이어져 있어요. 망연계는 안쪽 구역끼리 이을 때 써요.")
         : res("good", "떼어 놓은 두 구역 사이라 맞는 자리예요.");
     if (GW[g.kind].vpn) {
-      if (!zs.some((z) => ["internet", "cloud"].includes(z.role)) && !net)
+      if (!zs.some((z) => ["internet", "cloud", "partner", "dev"].includes(z.role)) && !net)
         return res("ok", "안쪽 구역끼리 이어져 있어요. VPN은 보통 인터넷과 회사 안쪽을 이을 때 써요.");
       return dbz
         ? res("bad", `밖에서 ${dbz.name}까지 바로 이어져요. 내부 존에 이으세요.`)
@@ -538,14 +667,14 @@ const Guide = (() => {
     if (["swg", "ndlp"].includes(g.kind)) {
       const from = inner.filter((z) => nets.some((x) => through(s, g, z.id, x.id).length));
       if (!from.length) return res("bad", "안쪽에서 인터넷으로 나가는 길 위에 있지 않아요. 그 길의 선에 끼우세요.");
-      return from.some((z) => ["internal", "db"].includes(z.role))
+      return from.some((z) => INNER.includes(z.role))
         ? res("good", "안쪽에서 인터넷으로 나가는 길 위라 맞는 자리예요.")
         : res("ok", "나가는 길은 맞지만 내부 존에서 나가는 길은 아니에요.");
     }
     // 아래는 길을 잇거나 가르는 장비: 방화벽, 라우터, L3, SD-WAN, 무선 AP
     const isFw = GW[g.kind].mode === "rule",
       touchNet = zs.some((z) => isNet(s, z.id)),
-      room = zs.find((z) => ["internal", "db"].includes(z.role));
+      room = zs.find((z) => INNER.includes(z.role));
     if (isFw)
       return zs.length && zs.every((z) => isNet(s, z.id)) && g.links.length === zs.length
         ? res("bad", "인터넷끼리만 이어져 있어요. 지킬 구역도 이으세요.")
@@ -575,7 +704,7 @@ const Guide = (() => {
       nodes = s.nodes.filter((n) => n.zone);
     if (s.gws.includes(o)) {
       const m = GW[o.kind];
-      add("양쪽에 선 잇기", o.links.length > 1, "장비를 고르면 나오는 파란 ＋를 끌어 이으세요.");
+      add("양쪽에 선 잇기", o.links.length > 1 || turning(s, o), "장비를 고르면 나오는 파란 ＋를 끌어 이으세요.");
       if (m.mode === "rule") {
         add(
           "허용 규칙 넣기",
@@ -621,7 +750,7 @@ const Guide = (() => {
     }
     const k = o.kind,
       next = o.up && find(s, o.up.id),
-      asked = s.nodes.filter((n) => n.up && n.up.id === o.id),
+      asked = s.nodes.filter((n) => E.uses(n, o)),
       on = (key, kinds) => s.nodes.some((n) => n.id !== o.id && n.def[key] && (!kinds || kinds(n)));
     add("구역 안에 놓기", o.zone, "구역 안으로 끌어다 놓으세요.");
     if (KINDS[k].fwd && (next || nodes.some((n) => ["was", "db"].includes(n.kind) && n.id !== o.id))) {

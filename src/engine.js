@@ -32,10 +32,18 @@ const Engine = (() => {
     const has = c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 > 0 : /(WEB|[LMNR])$/i.test(w);
     return word + (has ? a : b);
   }
+  const ROLES = ["internet", "cloud", "dmz", "internal", "db", "mgmt", "backup", "office", "dev", "partner"];
+  /* VLAN: 구역 전체에 주거나 장비마다 따로 준다. 장비에 준 번호가 먼저다 */
+  const VLANS = [10, 20, 30, 40, 50, 60];
+  const vlanOf = (s, n) => n.vlan || (s.zones.find((z) => z.id === n.zone) || {}).vlan || 0;
+  // 요청을 넘기거나 통신 선으로 이어 둔 상대인지
+  const uses = (a, b, port) =>
+    [a.up, ...(a.calls || [])].some((c) => c && c.id === b.id && (port === undefined || Number(c.port) === port));
   let seq = 0;
   const uid = (p) => p + Date.now().toString(36) + (seq++).toString(36);
 
-  const hit = (ref, node) => ref === "any" || ref === node.id || ref === node.zone;
+  const hit = (ref, node) =>
+    ref === "any" || ref === node.id || ref === node.zone || (!!node.vlan && ref === `${node.zone}@${node.vlan}`);
   const matchRule = (g, a, b, port, fakeSrc) =>
     g.rules.findIndex(
       (r) => (fakeSrc || hit(r.src, a)) && hit(r.dst, b) && (r.port === "any" || Number(r.port) === port),
@@ -81,6 +89,21 @@ const Engine = (() => {
       });
     };
     leave(from, [from], [], []);
+    return out.sort((x, y) => x.length - y.length);
+  }
+
+  // 같은 구역의 다른 VLAN으로 가는 길: 구역에 이어진 방화벽·라우터·L3까지 갔다가 되돌아온다
+  function turns(s, zone, all = false) {
+    const out = [];
+    const go = (g, prev, hops, seen) => {
+      const m = GW[g.kind];
+      if ((!all && dead(g)) || m.vpn || g.kind === "bridge") return;
+      if (m.mode !== "pass") return out.push([...hops, { g, from: prev, to: prev }]);
+      s.gws
+        .filter((x) => g.links.includes(x.id) && !seen.includes(x.id))
+        .forEach((x) => go(x, g.id, [...hops, { g, from: prev, to: x.id }], [...seen, x.id]));
+    };
+    s.gws.filter((g) => g.links.includes(zone)).forEach((g) => go(g, zone, [], [g.id]));
     return out.sort((x, y) => x.length - y.length);
   }
 
@@ -165,18 +188,16 @@ const Engine = (() => {
       return fail("NAC가 등록되지 않은 기기의 접속을 막음", "nac");
     if (b.def.gate && ADMIN.includes(port) && has(s, "pam") && a.kind !== "pam")
       return fail("서버 접근제어를 거치지 않은 관리 접속이라 거부", "pam");
-    if (b.def.gate && port === DB && has(s, "dbac") && a.kind !== "dbac" && !(a.up && a.up.id === b.id))
+    if (b.def.gate && port === DB && has(s, "dbac") && a.kind !== "dbac" && !(uses(a, b, DB) && !is(a, "pc")))
       return fail("DB 접근제어를 거치지 않은 접속이라 거부", "dbac");
-    if (a.zone === b.zone && is(b, "pc") && isNet(s, b.zone))
+    const va = vlanOf(s, a),
+      vb = vlanOf(s, b),
+      same = a.zone === b.zone && va === vb;
+    if (same && is(b, "pc") && isNet(s, b.zone))
       return fail(`${josa(b.name, "은", "는")} 외부 공유기 뒤에 있어 인터넷에서 바로 접속할 수 없음`, "home");
-    if (
-      a.zone === b.zone &&
-      b.def.hfw &&
-      !(a.up && a.up.id === b.id && Number(a.up.port) === port) &&
-      !GATES.includes(a.kind)
-    )
+    if (same && b.def.hfw && !uses(a, b, port) && !GATES.includes(a.kind))
       return fail(`${b.name}의 자체 방화벽이 같은 구역에서 온 접속을 막음`, "hostfw");
-    if (a.zone === b.zone)
+    if (same)
       return {
         ok: true,
         same: true,
@@ -186,11 +207,21 @@ const Engine = (() => {
         prot: new Set(),
         plain: false,
       };
-    const all = paths(s, a.zone, b.zone);
-    if (!all.length && paths(s, a.zone, b.zone, true).length)
-      return fail("길 중간의 장비가 꺼져 있어 지나갈 수 없음", "off");
+    const ways = (off) => (a.zone === b.zone ? turns(s, a.zone, off) : paths(s, a.zone, b.zone, off)),
+      all = ways(false);
+    if (!all.length && ways(true).length) return fail("길 중간의 장비가 꺼져 있어 지나갈 수 없음", "off");
+    if (!all.length && a.zone === b.zone)
+      return fail("VLAN 번호가 달라 바로 통신할 수 없고, 둘을 이어 줄 L3 스위치나 방화벽이 없음", "vlan");
     if (!all.length) return fail("두 구역을 잇는 선이나 장비가 없음", "path");
-    const res = all.map((p) => walkPath(s, p, a, b, port)),
+    // L2처럼 그냥 통과시키는 장비는 다른 VLAN으로 길을 찾아 주지 못한다
+    const cut = (p) => {
+      const h = p[0],
+        why = "VLAN 번호가 달라 길을 찾아 주는 장비(L3 스위치, 방화벽) 없이는 못 건너감",
+        x = { g: h.g.id, name: h.g.name, from: h.from, to: h.to, ok: false, why, code: "vlan" };
+      return { ok: false, hops: [x], gws: [x.g], why, code: "vlan", prot: new Set(), plain: false };
+    };
+    const flat = (p) => va !== vb && p.every((h) => GW[h.g.kind].mode === "pass");
+    const res = all.map((p) => (flat(p) ? cut(p) : walkPath(s, p, a, b, port))),
       open = res.filter((x) => x.ok);
     // 길이 여럿이면 공격자는 보호가 가장 적은 길을 고른다
     if (open.length) return open.reduce((m, x) => (level(x, port) < level(m, port) ? x : m));
@@ -215,6 +246,19 @@ const Engine = (() => {
       cur = next;
     }
     return out;
+  }
+  // 앞단 서버가 요청을 넘기는 모든 갈래. 통신 선으로 이은 웹 서버도 한 갈래로 본다
+  function chains(s, node) {
+    const more = (KINDS[node.kind].fwd ? node.calls || [] : [])
+      .map((c) => ({ c, to: find(s, c.id) }))
+      .filter((x) => x.to && KINDS[x.to.kind].fwd && WEB.includes(Number(x.c.port)));
+    return [
+      chain(s, node),
+      ...more.map(({ c, to }) => {
+        const r = reach(s, node.id, to.id, c.port);
+        return [{ from: node, to, port: Number(c.port), r }, ...(r.ok ? chain(s, to) : [])];
+      }),
+    ];
   }
   const dbBehind = (s, node) => {
     if (node.kind === "db") return node;
@@ -290,7 +334,7 @@ const Engine = (() => {
             own(b, a, `${port}번 관리 포트에 약하거나 같은 비밀번호로 로그인`, r, { id: b.id, w: "pw" });
           if (port === DB && b.kind === "db") {
             if (b.weak.pw && !sealed(b)) leak(b, a, "DB 비밀번호가 약해서 바로 로그인", r, { id: b.id, w: "pw" });
-            else if (a.up && a.up.id === b.id) leak(b, a, `${a.name}에 저장된 DB 접속 정보를 훔쳐서 조회`, r);
+            else if (uses(a, b) && !is(a, "pc")) leak(b, a, `${a.name}에 저장된 DB 접속 정보를 훔쳐서 조회`, r);
           }
           if (WEB.includes(port)) {
             if (b.weak.admin) own(b, a, "열려 있는 관리자 페이지로 침입", r, { id: b.id, w: "admin" });
@@ -301,29 +345,31 @@ const Engine = (() => {
                 w: "authz",
               });
             // 앞단 서버를 거쳐 뒤로 전달되는 요청
-            let safe = guarded(r, port),
-              onlyProxy = is(b, "proxy");
-            for (const c of chain(s, b)) {
-              if (!c.r.ok || c.to.kind === "db") break;
-              safe = safe || guarded(c.r, c.port);
-              mark(c.to, a, c.port, c.r, b.id);
-              if (onlyProxy && c.to.weak.app && !safe)
-                own(
-                  c.to,
-                  a,
-                  `${josa(b.name, "이", "가")} 전달한 정상 주소로 웹 취약점을 공격`,
-                  { gws: [...r.gws, ...c.r.gws], hops: [...r.hops, ...c.r.hops] },
-                  { id: c.to.id, w: "app" },
-                );
-              if (c.to.weak.authz && dbBehind(s, c.to))
-                leak(
-                  dbBehind(s, c.to),
-                  a,
-                  `${josa(c.to.name, "이", "가")} 권한을 확인하지 않아 고객번호만 바꿔 조회`,
-                  { gws: [...r.gws, ...c.r.gws], hops: [...r.hops, ...c.r.hops] },
-                  { id: c.to.id, w: "authz" },
-                );
-              onlyProxy = onlyProxy && is(c.to, "proxy");
+            for (const line of chains(s, b)) {
+              let safe = guarded(r, port),
+                onlyProxy = is(b, "proxy");
+              for (const c of line) {
+                if (!c.r.ok || c.to.kind === "db") break;
+                safe = safe || guarded(c.r, c.port);
+                mark(c.to, a, c.port, c.r, b.id);
+                if (onlyProxy && c.to.weak.app && !safe)
+                  own(
+                    c.to,
+                    a,
+                    `${josa(b.name, "이", "가")} 전달한 정상 주소로 웹 취약점을 공격`,
+                    { gws: [...r.gws, ...c.r.gws], hops: [...r.hops, ...c.r.hops] },
+                    { id: c.to.id, w: "app" },
+                  );
+                if (c.to.weak.authz && dbBehind(s, c.to))
+                  leak(
+                    dbBehind(s, c.to),
+                    a,
+                    `${josa(c.to.name, "이", "가")} 권한을 확인하지 않아 고객번호만 바꿔 조회`,
+                    { gws: [...r.gws, ...c.r.gws], hops: [...r.hops, ...c.r.hops] },
+                    { id: c.to.id, w: "authz" },
+                  );
+                onlyProxy = onlyProxy && is(c.to, "proxy");
+              }
             }
           }
         }
@@ -385,6 +431,7 @@ const Engine = (() => {
     dbac: "DB 접근제어를 안 거침",
     home: "외부 공유기 뒤에 있음",
     path: "이어진 길이 없음",
+    vlan: "VLAN이 달라 막힘",
     nat: "NAT 설정이 없음",
     bridge: "망연계가 막음",
     rule: "허용 규칙이 없음",
@@ -663,6 +710,8 @@ const Engine = (() => {
     zone,
     ports: [...KINDS[kind].ports],
     up: null,
+    calls: [], // 통신 선: 다음 서버 말고도 통신해야 하는 상대
+    vlan: null,
     weak: W(),
     def: { ...DEF },
     log: false,
@@ -687,7 +736,7 @@ const Engine = (() => {
     ha: false,
     ...o,
   });
-  const newZone = (name, role, x, y, w, h) => ({ id: uid("z"), name, role, x, y, w, h });
+  const newZone = (name, role, x, y, w, h) => ({ id: uid("z"), name, role, x, y, w, h, vlan: null });
 
   /* 구역 크기: 좁으면 넓히고, 옆에 있던 것은 겹치지 않게 밀어낸다 */
   const BOX = { w: 158, h: 54 }, // 그림 속 장비 상자 크기
@@ -812,10 +861,10 @@ const Engine = (() => {
       [x, y] = side ? [right + 230, home.y] : [home.x, Math.min(low + 125, AREA.h - ZONE.h)];
     const z = newZone("DB 존", "db", x, y, ZONE.w, ZONE.h);
     const g = newGw("fw", "DB 방화벽", side ? x - 115 : x + 100, side ? y + 115 : y - 62, [home.id, z.id]);
-    s.nodes.filter((n) => n.up && n.up.id === db.id).forEach((n) => g.rules.push(allow(n.id, db.id, DB)));
+    s.nodes.filter((n) => uses(n, db, DB)).forEach((n) => g.rules.push(allow(n.id, db.id, DB)));
     s.zones.push(z);
     s.gws.push(g);
-    Object.assign(db, { zone: z.id, x: z.x + 100, y: z.y + 115 });
+    Object.assign(db, { vlan: null, zone: z.id, x: z.x + 100, y: z.y + 115 });
     return true;
   }
   function whatIf(s0, starts, bad = false) {
@@ -886,7 +935,7 @@ const Engine = (() => {
     base.owned.forEach((v, id) => {
       const n = find(s, id),
         a = v.from && find(s, v.from);
-      if (a && a.zone === n.zone && !n.def.hfw && !is(n, "pc"))
+      if (a && a.zone === n.zone && vlanOf(s, a) === vlanOf(s, n) && !n.def.hfw && !is(n, "pc"))
         tryIt(`${n.name}의 자체 방화벽 켜기`, "설정 변경", (c) => {
           find(c, id).def.hfw = true;
         });
@@ -931,14 +980,18 @@ const Engine = (() => {
   }
 
   /* 가짜 IP (문서용·사설 대역만 사용) */
+  // VLAN을 따로 준 장비는 구역 대역을 8등분한 작은 대역을 쓴다
   function ip(s, id) {
+    const [zid, v] = String(id).split("@");
+    if (v) return `10.10.${s.zones.findIndex((x) => x.id === zid) + 1}.${VLANS.indexOf(Number(v)) * 32 + 32}/27`;
     const g = s.gws.findIndex((x) => x.id === id);
     if (g >= 0) return `198.51.100.${((g * 10) % 250) + 1}`;
     const zi = s.zones.findIndex((x) => x.id === id);
     if (zi >= 0) return s.zones[zi].role === "internet" ? "0.0.0.0/0" : `10.10.${zi + 1}.0/24`;
     const n = find(s, id);
     if (!n || !n.zone) return "-";
-    const k = s.nodes.filter((x) => x.zone === n.zone).findIndex((x) => x.id === id) + 10;
+    const lan = n.vlan ? VLANS.indexOf(n.vlan) * 32 + 32 : 0,
+      k = lan + s.nodes.filter((x) => x.zone === n.zone && x.vlan === n.vlan).findIndex((x) => x.id === id) + 10;
     return isNet(s, n.zone) ? `203.0.113.${k}` : `10.10.${s.zones.findIndex((z) => z.id === n.zone) + 1}.${k}`;
   }
   // 같은 포트를 쓰는 서버가 여럿이면 공인 IP를 하나씩 더 씀
@@ -980,10 +1033,14 @@ const Engine = (() => {
 
   // 삭제된 대상을 가리키는 규칙 정리, 불러온 파일 검사
   function tidy(s) {
-    const ok = (id) => id === "any" || !!find(s, id);
+    const ok = (id) => id === "any" || !!find(s, String(id).split("@")[0]);
+    s.zones.forEach((z) => (z.vlan = (z.role !== "internet" && z.vlan) || null));
     s.nodes.forEach((n) => {
       if (n.zone && !s.zones.some((z) => z.id === n.zone)) n.zone = null;
       if (n.up && !s.nodes.some((m) => m.id === n.up.id)) n.up = null;
+      n.calls = (n.calls || []).filter((c) => c.id !== n.id && s.nodes.some((m) => m.id === c.id));
+      const z = s.zones.find((x) => x.id === n.zone);
+      if (!n.vlan || !z || z.role === "internet" || z.vlan === n.vlan) n.vlan = null; // 구역과 같으면 따로 적지 않는다
     });
     s.gws.forEach((g) => {
       g.links = [...new Set(g.links)].filter(
@@ -1025,7 +1082,13 @@ const Engine = (() => {
       id = (v) =>
         String(v)
           .replace(/[^\w-]/g, "")
-          .slice(0, 40);
+          .slice(0, 40),
+      vlan = (v) => (VLANS.includes(Number(v)) ? Number(v) : null),
+      // 규칙에서는 "구역@VLAN"도 쓴다
+      ref = (v) => {
+        const [z, n] = String(v).split("@");
+        return id(z) + (vlan(n) ? "@" + vlan(n) : "");
+      };
     if (!d || !Array.isArray(d.zones) || !Array.isArray(d.nodes) || !Array.isArray(d.gws))
       throw new Error("구성도 파일이 아닙니다");
     const port = (p) => (p === "any" ? "any" : PORTS[p] ? Number(p) : 443);
@@ -1034,11 +1097,12 @@ const Engine = (() => {
       zones: d.zones.map((z) => ({
         id: id(z.id),
         name: str(z.name),
-        role: ["internet", "cloud", "dmz", "internal", "db"].includes(z.role) ? z.role : "internal",
+        role: ROLES.includes(z.role) ? z.role : "internal",
         x: num(z.x),
         y: num(z.y),
         w: Math.max(150, num(z.w)),
         h: Math.max(100, num(z.h)),
+        vlan: vlan(z.vlan),
       })),
       nodes: d.nodes
         .filter((n) => Object.hasOwn(KINDS, n.kind))
@@ -1051,6 +1115,8 @@ const Engine = (() => {
           zone: n.zone ? id(n.zone) : null,
           ports: (n.ports || []).map(Number).filter((p) => PORTS[p]),
           up: n.up ? { id: id(n.up.id), port: port(n.up.port) } : null,
+          calls: (n.calls || []).map((c) => ({ id: id(c.id), port: port(c.port) })),
+          vlan: vlan(n.vlan),
           weak: Object.fromEntries(Object.keys(WEAK).map((k) => [k, !!(n.weak || {})[k]])),
           def: Object.fromEntries(Object.keys(DEF).map((k) => [k, !!(n.def || {})[k]])),
           log: !!n.log,
@@ -1068,8 +1134,8 @@ const Engine = (() => {
           links: (g.links || []).map(id),
           rules: (g.rules || []).map((r) => ({
             act: r.act === "deny" ? "deny" : "allow",
-            src: id(r.src),
-            dst: id(r.dst),
+            src: ref(r.src),
+            dst: ref(r.dst),
             port: port(r.port),
           })),
           nat: (g.nat || []).map((n) => ({ node: id(n.node), port: port(n.port) })),
@@ -1085,6 +1151,10 @@ const Engine = (() => {
 
   return {
     PORTS,
+    ROLES,
+    VLANS,
+    vlanOf,
+    uses,
     ADMIN,
     KINDS,
     GW,

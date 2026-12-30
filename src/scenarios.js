@@ -205,7 +205,7 @@ const Scenarios = (() => {
       const dmz = newZone("DMZ", "dmz", 470, 200, 210, 200),
         inn = newZone("내부 존", "internal", 960, 200, 210, 570),
         dz = newZone("DB 존", "db", 1190, 330, 195, 150),
-        mz = newZone("관리 존", "internal", 470, 500, 440, 270);
+        mz = newZone("관리 존", "mgmt", 470, 500, 440, 270);
       const on = (o) => ({ ...DEF, ...o });
       const w = newNode("web", "WEB", 575, 300, dmz.id, { weak: W({ app: true }), log: true, def: on({ bak: true }) });
       const was = newNode("was", "WAS", 1065, 290, inn.id, {
@@ -257,6 +257,60 @@ const Scenarios = (() => {
       link(s, r.id, wf.id);
       link(s, wf.id, fw.id);
       fw.rules.push(allow(m[1].id, db.id, 3306));
+      return s;
+    },
+    // 사무실을 VLAN으로 나누고 관리 존을 따로 둔 구성
+    vlan() {
+      const net = newZone("인터넷", "internet", 30, 40, 370, 230),
+        dmz = newZone("DMZ", "dmz", 640, 40, 370, 230),
+        mz = newZone("관리 존", "mgmt", 1250, 40, 370, 230),
+        off = newZone("사무실 존", "office", 30, 420, 370, 230),
+        inn = newZone("내부 존", "internal", 640, 420, 370, 230),
+        dz = newZone("DB 존", "db", 1250, 420, 370, 230);
+      const w = newNode("web", "WEB", 740, 130, dmz.id),
+        was = newNode("was", "WAS", 740, 530, inn.id, { ports: [8080, 22], def: { ...DEF, gate: true } }),
+        file = newNode("file", "파일 서버", 910, 590, inn.id),
+        db = newNode("db", "DB", 1420, 560, dz.id),
+        adm = newNode("pc", "관리자 PC", 1350, 130, mz.id),
+        pam = newNode("pam", "서버 접근제어", 1350, 210, mz.id),
+        siem = newNode("siem", "관제(SIEM)", 1520, 130, mz.id),
+        pc = newNode("pc", "업무 PC", 300, 510, off.id, { vlan: 10, weak: W({ mail: true }) }),
+        pr = newNode("printer", "복합기", 130, 510, off.id, { vlan: 20, weak: W({ admin: true }) }),
+        guest = newNode("laptop", "손님 노트북", 130, 600, off.id, { vlan: 30 });
+      w.up = { id: was.id, port: 8080 };
+      was.up = { id: db.id, port: 3306 };
+      was.calls = [{ id: file.id, port: 445 }];
+      pc.calls = [
+        { id: pr.id, port: 80 },
+        { id: file.id, port: 445 },
+      ];
+      adm.calls = [{ id: pam.id, port: 443 }];
+      pam.calls = [{ id: was.id, port: 22 }];
+      const fw = newGw("fw", "방화벽", 520, 345, [net.id, dmz.id, mz.id, inn.id, dz.id], {
+          log: true,
+          rules: [
+            allow("any", w.id, 443),
+            allow(w.id, was.id, 8080),
+            allow(was.id, db.id, 3306),
+            allow(`${off.id}@10`, file.id, 445),
+            allow(pam.id, was.id, 22),
+          ],
+          nat: [{ node: w.id, port: 443 }],
+        }),
+        l3 = newGw("l3", "L3 스위치", 215, 345, [off.id], {
+          rules: [allow(`${off.id}@10`, pr.id, 80), allow(`${off.id}@10`, file.id, 445)],
+        });
+      const s = {
+        title: "사무실을 VLAN으로 나눈 회사",
+        zones: [net, dmz, mz, off, inn, dz],
+        nodes: [
+          newNode("user", "사용자", 130, 130, net.id),
+          newNode("attacker", "공격자", 130, 210, net.id),
+          ...[w, was, file, db, adm, pam, siem, pc, pr, guest],
+        ],
+        gws: [fw, l3],
+      };
+      link(s, l3.id, fw.id);
       return s;
     },
     blank() {

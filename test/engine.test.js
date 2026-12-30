@@ -554,10 +554,7 @@ test("가이드: 모든 장비에 추천 자리와 연결법이 있음", () => {
   });
   Object.keys(E.KINDS).forEach((k) => {
     const o = E.newNode(k, k, 0, 0, null);
-    A(
-      G.zonesFor({ zones: ["internet", "cloud", "dmz", "internal", "db"].map((r) => ({ role: r })) }, o).length,
-      `${k}: 추천 구역이 없음`,
-    );
+    A(G.zonesFor({ zones: E.ROLES.map((r) => ({ role: r })) }, o).length, `${k}: 추천 구역이 없음`);
   });
 });
 const at = (kind, role) => {
@@ -597,7 +594,7 @@ test("가이드: 길 중간 장비 판정", () => {
   A.equal(G.place(s, r).level, "bad");
 });
 test("가이드: 잘 나눈 예제에는 옮길 장비가 없고, 한 구역 예제에는 있음", () => {
-  ["shop", "ticket", "proxy", "direct", "tier", "full"].forEach((k) =>
+  ["shop", "ticket", "proxy", "direct", "tier", "full", "vlan"].forEach((k) =>
     A.deepEqual(
       G.review(E.EX[k]()).filter((x) => x.level !== "ok"),
       [],
@@ -742,5 +739,131 @@ TASKS.forEach((m) => {
       t.gws.forEach((x) => (x.rules = []));
       look(t);
     });
+  });
+});
+
+const ok = (s, a, b, p) => E.reach(s, n(s, a).id, n(s, b).id, p);
+test("VLAN: 같은 구역이어도 번호가 다르면 L3나 방화벽이 있어야 통함", () => {
+  const s = E.EX.oneroom(),
+    z = s.zones[1];
+  A(ok(s, "WEB", "WAS", 8080).same);
+  n(s, "WAS").vlan = 20;
+  // 방화벽이 구역에 이어져 있지만 규칙이 없다
+  A.equal(ok(s, "WEB", "WAS", 8080).code, "rule");
+  A.equal(ok(s, "WEB", "WAS", 8080).hops.length, 1);
+  g(s, "방화벽").rules.push(E.allow(n(s, "WEB").id, `${z.id}@20`, 8080));
+  A(ok(s, "WEB", "WAS", 8080).ok);
+  A.equal(ok(s, "WEB", "WAS", 22).code, "port" === ok(s, "WEB", "WAS", 22).code ? "port" : "rule");
+  // 같은 번호끼리는 바로 통한다
+  n(s, "WEB").vlan = 20;
+  A(ok(s, "WEB", "WAS", 22).same);
+  // 방화벽을 떼면 이어 줄 장비가 없다
+  n(s, "WEB").vlan = 10;
+  g(s, "방화벽").links = [s.zones[0].id];
+  A.equal(ok(s, "WEB", "WAS", 8080).code, "vlan");
+  const l3 = E.newGw("l3", "L3", 0, 0, [z.id]);
+  s.gws.push(l3);
+  A(ok(s, "WEB", "WAS", 22).ok); // 규칙이 없으면 모두 통과
+  l3.off = true;
+  A.equal(ok(s, "WEB", "WAS", 22).code, "off");
+  l3.off = false;
+  l3.kind = "l2";
+  A.equal(ok(s, "WEB", "WAS", 22).code, "vlan"); // L2는 길을 못 찾아 준다
+});
+test("VLAN: 구역 전체 번호, L2로 이은 두 구역", () => {
+  const s = E.EX.shop();
+  s.gws = [E.newGw("l2", "L2", 0, 0, [s.zones[2].id, s.zones[3].id])];
+  A(ok(s, "WAS", "DB", 3306).ok);
+  s.zones[2].vlan = 10;
+  s.zones[3].vlan = 20;
+  A.equal(ok(s, "WAS", "DB", 3306).code, "vlan");
+  n(s, "DB").vlan = 10;
+  A(ok(s, "WAS", "DB", 3306).ok);
+  s.gws[0].kind = "l3";
+  n(s, "DB").vlan = null;
+  A(ok(s, "WAS", "DB", 3306).ok);
+});
+test("VLAN: 정리와 저장, IP 대역이 겹치지 않음", () => {
+  const s = E.EX.vlan();
+  A.deepEqual(E.parse(JSON.stringify(s)), s);
+  A.equal(new Set(s.nodes.map((v) => E.ip(s, v.id))).size, s.nodes.length);
+  const off = s.zones.find((z) => z.role === "office");
+  A.equal(E.ip(s, off.id + "@20"), "10.10.4.64/27");
+  A.equal(E.ip(s, n(s, "복합기").id), "10.10.4.74");
+  A(E.iptables(s, g(s, "방화벽")).includes("-s 10.10.4.32/27"));
+  off.vlan = 10; // 구역과 같은 번호는 따로 적지 않는다
+  E.tidy(s);
+  A.equal(n(s, "업무 PC").vlan, null);
+  s.nodes = s.nodes.filter((v) => v.zone !== off.id);
+  s.zones = s.zones.filter((z) => z !== off);
+  E.tidy(s);
+  A(!JSON.stringify(s.gws).includes("@")); // 지운 구역의 규칙은 남지 않는다
+});
+test("VLAN 예제: 서비스 정상, 선마다 통하고, 손님 노트북은 갇힘", () => {
+  const s = E.EX.vlan();
+  A(E.serviceOk(s));
+  s.nodes.forEach((v) =>
+    v.calls.forEach((c) =>
+      A(E.reach(s, v.id, c.id, c.port).ok, v.name + JSON.stringify(E.reach(s, v.id, c.id, c.port))),
+    ),
+  );
+  A.equal(E.attack(E.worst(s), [n(s, "손님 노트북").id]).nOwn, 0);
+  const flat = E.clone(s);
+  flat.nodes.forEach((v) => (v.vlan = null));
+  A(E.attack(E.worst(flat), [n(flat, "손님 노트북").id]).nOwn > 0);
+  A(G.todo(s, g(s, "L3 스위치")).every((t) => t[1]));
+});
+test("통신 선: 길을 열지는 않고, 자체 방화벽과 DB 접근제어는 알아봄", () => {
+  const s = E.EX.shop(),
+    call = (a, b, port) => n(s, a).calls.push({ id: n(s, b).id, port });
+  call("WEB", "DB", 3306);
+  A(!ok(s, "WEB", "DB", 3306).ok);
+  A(E.serviceOk(s)); // 서비스 판정에는 넣지 않는다
+  const f = E.EX.oneroom();
+  n(f, "DB").def.hfw = true;
+  A.equal(ok(f, "WEB", "DB", 3306).code, "hostfw");
+  n(f, "WEB").calls.push({ id: n(f, "DB").id, port: 3306 });
+  A(ok(f, "WEB", "DB", 3306).ok);
+  f.nodes = f.nodes.filter((v) => v.name !== "DB");
+  E.tidy(f);
+  A.equal(n(f, "WEB").calls.length, 0);
+});
+test("통신 선: 프록시 뒤의 두 번째 WAS로도 공격이 전달됨", () => {
+  const s = E.EX.proxy(),
+    w2 = E.newNode("was", "WAS 2", 785, 700, n(s, "WAS").zone, { weak: E.W({ app: true }) });
+  s.nodes.push(w2);
+  g(s, "방화벽").rules.push(E.allow(n(s, "리버스 프록시").id, w2.id, 8080));
+  const from = [n(s, "WEB").id];
+  A(!E.attack(s, from).owned.has(w2.id));
+  n(s, "리버스 프록시").calls.push({ id: w2.id, port: 8080 });
+  A(E.attack(s, from).owned.has(w2.id));
+});
+test("가이드: 새 구역의 판정", () => {
+  const put = (kind, role) => {
+    const s = E.EX.shop();
+    s.zones.push(E.newZone(role, role, 0, 0, 370, 230));
+    const o = E.newNode(kind, kind, 0, 0, s.zones[4].id);
+    s.nodes.push(o);
+    return G.place(s, o);
+  };
+  [
+    ["pam", "mgmt"],
+    ["siem", "mgmt"],
+    ["jump", "mgmt"],
+    ["backup", "backup"],
+    ["standby", "backup"],
+    ["pc", "office"],
+    ["dev", "dev"],
+  ].forEach(([k, r]) => A.equal(put(k, r).level, "good", k));
+  [
+    ["was", "office"],
+    ["web", "mgmt"],
+    ["db", "backup"],
+    ["pam", "partner"],
+  ].forEach(([k, r]) => A.equal(put(k, r).level, k === "db" ? "ok" : "bad", k));
+  E.ROLES.forEach((r) => {
+    if (["internet", "cloud", "dmz", "internal", "db"].includes(r)) return;
+    A(G.ZONE[r], r);
+    Object.keys(E.KINDS).forEach((k) => A(put(k, r).why, k + r));
   });
 });

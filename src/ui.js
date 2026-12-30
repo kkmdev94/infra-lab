@@ -125,10 +125,13 @@
   }
 
   /* ----- 그림 ----- */
+  const VC = { 10: "#1f5f8b", 20: "#a2470f", 30: "#1e6b4a", 40: "#7a3f98", 50: "#8a5a00", 60: "#a3264f" }; // VLAN 이름표 색
+  const callOf = (w) => ((E.find(S, w.a) || {}).calls || []).find((c) => c.id === w.b);
   const wireOk = (w) => {
     const a = E.find(S, w.a),
       b = E.find(S, w.b);
-    return !!a && !!b && (w.t === "g" ? a.links.includes(w.b) : !!a.up && a.up.id === w.b);
+    if (!a || !b) return false;
+    return w.t === "g" ? a.links.includes(w.b) : w.t === "c" ? !!callOf(w) : !!a.up && a.up.id === w.b;
   };
   const wires = () => {
     // 화면에 그릴 연결선: 장비-구역, 장비-장비(한 번만)
@@ -244,6 +247,8 @@
     o.ha
       ? `<rect x="${o.x - NW / 2 + 6}" y="${o.y - NH / 2 + 7}" width="${NW}" height="${NH}" rx="7" fill="#dfe5ea" stroke="#5b6675"><title>예비 장비 있음</title></rect>`
       : "";
+  const tagV = (v, x, y) =>
+    `<g transform="translate(${x} ${y})"><title>VLAN ${v}</title><rect width="62" height="19" rx="5" fill="${VC[v]}" stroke="#fff"/><text x="31" y="14" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">VLAN ${v}</text></g>`;
   function mapSvg() {
     const plain = easy && !E.LESSONS.some((x) => x.id === mission), // 기초 과정에서는 IP를 봐야 한다
       num = plain ? order() : new Map();
@@ -251,7 +256,7 @@
     const R = hack.on ? E.attack(HS(), hack.starts) : null,
       o = [];
     o.push(
-      `<defs><marker id="mr" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#b3261e"/></marker><marker id="mb" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#1f5f8b"/></marker><marker id="mf" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#6f9dbb"/></marker></defs>`,
+      `<defs><marker id="mr" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#b3261e"/></marker><marker id="mb" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#1f5f8b"/></marker><marker id="mg" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#1e6b4a"/></marker><marker id="mf" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#6f9dbb"/></marker></defs>`,
     );
     const hitLine = (d, a, b) =>
       `<line data-w="${d}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="transparent" stroke-width="18" class="wire"><title>누르면 선을 끊거나 중간에 장비를 넣을 수 있어요</title></line>`;
@@ -268,7 +273,7 @@
     S.zones.forEach((z) => {
       const r = ROLE[z.role];
       o.push(
-        `<g class="zone" data-id="${z.id}" tabindex="0" role="button" aria-label="${esc(z.name)} 구역"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="8" fill="${r[1]}" stroke="${r[2]}" stroke-width="${sel === z.id ? 4 : 2}"/><text x="${z.x + 12}" y="${z.y + 23}" font-size="18" font-weight="700" fill="${r[2]}">${esc(z.name)}</text><text x="${z.x + 12}" y="${z.y + 41}" font-size="13" fill="#5b6675">${plain ? EASY[z.role] : z.role === "internet" ? "공인 IP" : E.ip(S, z.id)}</text><path data-size="${z.id}" d="M${z.x + z.w - 26} ${z.y + z.h - 4}h22v-22Z" fill="${r[2]}" style="cursor:nwse-resize"><title>끌어서 크기 바꾸기</title></path></g>`,
+        `<g class="zone" data-id="${z.id}" tabindex="0" role="button" aria-label="${esc(z.name)} 구역"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="8" fill="${r[1]}" stroke="${r[2]}" stroke-width="${sel === z.id ? 4 : 2}"/><text x="${z.x + 12}" y="${z.y + 23}" font-size="18" font-weight="700" fill="${r[2]}">${esc(z.name)}</text><text x="${z.x + 12}" y="${z.y + 41}" font-size="13" fill="#5b6675">${plain ? EASY[z.role] : z.role === "internet" ? "공인 IP" : E.ip(S, z.id)}</text>${z.vlan ? tagV(z.vlan, z.x + z.w - 72, z.y + 9) : ""}<path data-size="${z.id}" d="M${z.x + z.w - 26} ${z.y + z.h - 4}h22v-22Z" fill="${r[2]}" style="cursor:nwse-resize"><title>끌어서 크기 바꾸기</title></path></g>`,
       );
     });
     const L = [],
@@ -300,6 +305,37 @@
         );
       }
     }
+    // 통신 선: 통하면 초록, 막히면 빨강. 문제를 푸는 중에는 정답이 보이지 않게 회색
+    if (flows && !R && !(tab === "test" && test.r))
+      S.nodes.forEach((n) =>
+        (n.calls || []).forEach((c) => {
+          const t = E.find(S, c.id);
+          if (!t) return;
+          const on = wire && wire.t === "c" && wire.a === n.id && wire.b === t.id,
+            ok = quiet() || E.reach(S, n.id, t.id, c.port).ok,
+            col = quiet() ? "#5b6675" : ok ? "#1e6b4a" : "#b3261e",
+            d = Math.hypot(t.x - n.x, t.y - n.y) || 1,
+            ox = (-(t.y - n.y) / d) * 9, // 요청 흐름 선과 겹치지 않게 살짝 옆으로
+            oy = ((t.x - n.x) / d) * 9,
+            p = cut([
+              [n.x + ox, n.y + oy],
+              [t.x + ox, t.y + oy],
+            ]),
+            from = cut([p[1], p[0]].map((q, i) => (i ? q : [t.x + ox, t.y + oy])))[1], // 출발 상자의 가장자리
+            gap = Math.hypot(p[1][0] - from[0], p[1][1] - from[1]),
+            mx = (from[0] + p[1][0]) / 2,
+            my = (from[1] + p[1][1]) / 2;
+          o.push(
+            `<line class="call" x1="${p[0][0]}" y1="${p[0][1]}" x2="${p[1][0]}" y2="${p[1][1]}" stroke="${on ? "#1f8bd0" : col}" stroke-width="${on ? 5 : 2.5}" stroke-dasharray="9 4" marker-end="url(#m${quiet() ? "f" : ok ? "g" : "r"})"/>`,
+          );
+          // 가까운 장비끼리는 글자를 가리지 않게 포트를 뺀다. 누르면 오른쪽에 나온다
+          if (gap > 90)
+            X.push(
+              `<g pointer-events="none"><rect x="${mx - 27}" y="${my - 10}" width="54" height="20" rx="5" fill="#fff" stroke="${col}"/><text x="${mx}" y="${my + 4.5}" text-anchor="middle" font-size="12" font-weight="700" fill="${col}">${ok ? "" : "× "}${c.port}</text></g>`,
+            );
+          o.push(hitLine(`c|${n.id}|${t.id}`, ...p));
+        }),
+      );
     if (flows && !R && !(tab === "test" && test.r))
       S.nodes.forEach((n) => {
         const t = n.up && E.find(S, n.up.id);
@@ -336,7 +372,7 @@
               : ["#fff", "#5b6675", "#1f2933", ""];
       const weak = Object.values(n.weak).some(Boolean);
       o.push(
-        `<g class="node" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(n.name)} ${tag}">${spare(n)}<rect class="b" x="${n.x - NW / 2}" y="${n.y - NH / 2}" width="${NW}" height="${NH}" rx="7" fill="${bg}" stroke="${sel === n.id ? "#1f8bd0" : st}" stroke-width="${sel === n.id ? 4 : lk && !own ? 3 : 1.5}" ${n.zone ? "" : 'stroke-dasharray="5 4"'}/><g transform="translate(${n.x - NW / 2 + 9} ${n.y - 9}) scale(1.15)">${icon(KIND(n.kind).ic, tx)}</g><text x="${n.x - NW / 2 + 36}" y="${n.y - 3}" font-size="15" font-weight="700" fill="${tx}">${esc(n.name.length > 9 ? n.name.slice(0, 8) + "…" : n.name)}</text><text x="${n.x - NW / 2 + 36}" y="${n.y + 16}" font-size="13" fill="${own ? "#fff" : lk ? "#b3261e" : th ? "#8a5a00" : "#5b6675"}" font-weight="${tag ? 700 : 400}">${tag || (!n.zone ? "구역 밖" : (plain && JOB[n.kind]) || E.ip(S, n.id))}</text>${weak && !own ? `<circle cx="${n.x + NW / 2 - 9}" cy="${n.y - NH / 2 + 9}" r="4.500" fill="#d9822b"><title>약점 있음</title></circle>` : ""}${num.has(n.id) ? `<circle cx="${n.x - NW / 2 + 2}" cy="${n.y - NH / 2 + 2}" r="12" fill="#1f5f8b" stroke="#fff" stroke-width="2"/><text x="${n.x - NW / 2 + 2}" y="${n.y - NH / 2 + 7}" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">${num.get(n.id)}</text>` : ""}</g>`,
+        `<g class="node" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(n.name)} ${tag}">${spare(n)}<rect class="b" x="${n.x - NW / 2}" y="${n.y - NH / 2}" width="${NW}" height="${NH}" rx="7" fill="${bg}" stroke="${sel === n.id ? "#1f8bd0" : st}" stroke-width="${sel === n.id ? 4 : lk && !own ? 3 : 1.5}" ${n.zone ? "" : 'stroke-dasharray="5 4"'}/><g transform="translate(${n.x - NW / 2 + 9} ${n.y - 9}) scale(1.15)">${icon(KIND(n.kind).ic, tx)}</g><text x="${n.x - NW / 2 + 36}" y="${n.y - 3}" font-size="15" font-weight="700" fill="${tx}">${esc(n.name.length > 9 ? n.name.slice(0, 8) + "…" : n.name)}</text><text x="${n.x - NW / 2 + 36}" y="${n.y + 16}" font-size="13" fill="${own ? "#fff" : lk ? "#b3261e" : th ? "#8a5a00" : "#5b6675"}" font-weight="${tag ? 700 : 400}">${tag || (!n.zone ? "구역 밖" : (plain && JOB[n.kind]) || E.ip(S, n.id))}</text>${weak && !own ? `<circle cx="${n.x + NW / 2 - 9}" cy="${n.y - NH / 2 + 9}" r="4.500" fill="#d9822b"><title>약점 있음</title></circle>` : ""}${num.has(n.id) ? `<circle cx="${n.x - NW / 2 + 2}" cy="${n.y - NH / 2 + 2}" r="12" fill="#1f5f8b" stroke="#fff" stroke-width="2"/><text x="${n.x - NW / 2 + 2}" y="${n.y - NH / 2 + 7}" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">${num.get(n.id)}</text>` : ""}${n.vlan ? tagV(n.vlan, n.x + NW / 2 - 60, n.y + NH / 2 - 8) : ""}</g>`,
       );
     });
     // 고른 장비가 좋은 자리에 있지 않으면 추천 구역을 표시
@@ -444,9 +480,21 @@
       .filter((n) => !E.KINDS[n.kind].mg)
       .map((n) => opt(n.id, n.name, cur))
       .join("");
+  // 구역 안에서 따로 쓰는 VLAN 번호들
+  const lans = (zid, cur = "") =>
+    E.VLANS.filter((v) => cur === `${zid}@${v}` || S.nodes.some((n) => n.zone === zid && n.vlan === v));
+  const vlanOpt = (cur, none) => opt("", none, cur || "") + E.VLANS.map((v) => opt(v, `VLAN ${v}`, cur)).join("");
   const refOpt = (cur) =>
     opt("any", "전체(any)", cur) +
-    `<optgroup label="구역">${S.zones.map((z) => opt(z.id, z.name, cur)).join("")}</optgroup><optgroup label="서버·사람">${nodesOpt(cur)}</optgroup>`;
+    `<optgroup label="구역">${S.zones
+      .map(
+        (z) =>
+          opt(z.id, z.name, cur) +
+          lans(z.id, cur)
+            .map((v) => opt(`${z.id}@${v}`, `${z.name} VLAN ${v}`, cur))
+            .join(""),
+      )
+      .join("")}</optgroup><optgroup label="서버·사람">${nodesOpt(cur)}</optgroup>`;
   const portOpt = (cur, any) =>
     (any ? opt("any", "전체", cur) : "") +
     Object.keys(E.PORTS)
@@ -498,10 +546,20 @@
       pc = E.is(n, "pc"),
       db = n.kind === "db";
     if (n.kind === "pam" || n.kind === "dbac") return "";
-    return `<h3>보호 설정</h3>${db ? chk("def:gate", d.gate, "DB 접근제어로만 접속", need("dbac", "업무 서버와 접근제어 장비만 DB에 붙습니다.")) + chk("def:enc", d.enc, "DB 암호화", need("kms", "DB를 직접 훔쳐도 내용을 못 봅니다. 업무 서버를 통한 조회는 못 막습니다.")) : ""}${!db && !pc ? chk("def:gate", d.gate, "서버 접근제어로만 관리 접속", need("pam", "22, 3389, 445 접속을 접근제어 장비에서만 받습니다.")) : ""}${!db ? chk("def:otp", d.otp, "관리 접속에 2차 인증", need("otp", "비밀번호를 알아도 바로 못 들어옵니다.")) : ""}${chk("def:hfw", d.hfw, "서버 자체 방화벽", "같은 구역에서 오는 접속은, 이 서버에 요청을 넘기는 서버와 접근제어 장비만 받습니다.")}${chk("def:edr", d.edr, "EDR 설치", need("edr", "메일 악성코드를 막고, 다른 침입은 탐지합니다."))}${n.kind !== "backup" ? chk("def:bak", d.bak, "백업 받기", need("backup", "랜섬웨어에 걸려도 되살릴 수 있습니다.")) : ""}`;
+    return `<h3>보호 설정</h3>${db ? chk("def:gate", d.gate, "DB 접근제어로만 접속", need("dbac", "업무 서버와 접근제어 장비만 DB에 붙습니다.")) + chk("def:enc", d.enc, "DB 암호화", need("kms", "DB를 직접 훔쳐도 내용을 못 봅니다. 업무 서버를 통한 조회는 못 막습니다.")) : ""}${!db && !pc ? chk("def:gate", d.gate, "서버 접근제어로만 관리 접속", need("pam", "22, 3389, 445 접속을 접근제어 장비에서만 받습니다.")) : ""}${!db ? chk("def:otp", d.otp, "관리 접속에 2차 인증", need("otp", "비밀번호를 알아도 바로 못 들어옵니다.")) : ""}${chk("def:hfw", d.hfw, "서버 자체 방화벽", "같은 구역에서 오는 접속은, 이 서버에 요청을 넘기거나 통신 선을 이은 장비와 접근제어 장비만 받습니다.")}${chk("def:edr", d.edr, "EDR 설치", need("edr", "메일 악성코드를 막고, 다른 침입은 탐지합니다."))}${n.kind !== "backup" ? chk("def:bak", d.bak, "백업 받기", need("backup", "랜섬웨어에 걸려도 되살릴 수 있습니다.")) : ""}`;
   }
   const power = (o) =>
     `<h3>고장</h3>${chk("off:" + o.id, o.off, "이 장비 꺼 보기", "고장이나 정전으로 멈춘 상황입니다.")}${chk("ha:" + o.id, o.ha, "예비 장비 두기 (이중화)", "똑같은 장비를 하나 더 두어, 꺼지면 바로 이어받습니다.")}`;
+  function vlanBox(n) {
+    const z = E.find(S, n.zone);
+    if (!z || z.role === "internet") return "";
+    return `<h3>VLAN</h3><div class="f"><span>번호</span><select data-act="vlan">${vlanOpt(n.vlan, z.vlan ? `구역과 같음 (VLAN ${z.vlan})` : "나누지 않음")}</select></div><p class="sub">같은 구역이어도 번호가 다르면 바로 통신하지 못합니다. 구역에 이어진 L3 스위치나 방화벽의 규칙을 거쳐야 합니다.</p>`;
+  }
+  function callBox(n) {
+    if (n.kind === "attacker") return "";
+    const l = (n.calls || []).map((c) => [c, E.find(S, c.id)]).filter((x) => x[1]);
+    return `<h3>통신 선</h3>${l.length ? l.map(([c, t]) => `<div class="box row"><div>${quiet() ? "" : E.reach(S, n.id, t.id, c.port).ok ? `<span class="ok">통함</span> ` : `<span class="no">막힘</span> `}<b>${esc(t.name)}</b> ${c.port}번</div><button data-act="callsee:${t.id}">보기</button></div>`).join("") : `<p class="sub">이 장비가 통신해야 하는 다른 장비로 파란 ＋를 끌면 선이 생겨요. 여러 개 그을 수 있습니다.</p>`}`;
+  }
   function pNode(n) {
     const web = isHost(n),
       w = E.is(n, "pc")
@@ -512,7 +570,7 @@
             ? ["app", "admin", "authz", "pw"]
             : ["app", "admin", "pw"];
     return `<h2>${esc(n.name)}</h2><div class="f"><span>이름</span><input type="text" data-act="name" maxlength="20" value="${esc(n.name)}"></div>
-    <p class="sub">구역: ${n.zone ? esc(name(n.zone)) : "없음 (구역 안으로 끌어다 놓으세요)"} · 연습용 IP: ${E.ip(S, n.id)}</p>${about(n.kind)}${where(n)}
+    <p class="sub">구역: ${n.zone ? esc(name(n.zone)) : "없음 (구역 안으로 끌어다 놓으세요)"} · 연습용 IP: ${E.ip(S, n.id)}</p>${about(n.kind)}${where(n)}${vlanBox(n)}
     ${
       web
         ? `<h3>열어둘 포트</h3>${Object.entries(E.PORTS)
@@ -529,7 +587,7 @@
               "",
             )}</select></div>${n.up ? `<div class="f"><span>포트</span><select data-act="upport">${portOpt(n.up.port)}</select></div>` : ""}`
         : ""
-    }
+    }${callBox(n)}
     ${web ? `<h3>약점 (체크하면 공격에 이용됨)</h3>${w.map((k) => chk("weak:" + k, n.weak[k], WHY[k][0], WHY[k][1])).join("")}${defs(n)}<h3>기록</h3>${chk("log", n.log, "로그를 관제로 보내기", "관제(SIEM) 장비가 있어야 탐지됩니다.")}${power(n)}` : ""}
     <div class="bar">${isHost(n) || n.kind === "attacker" ? `<button data-act="hackme" class="bad">이 장비가 해킹됐다면?</button>` : ""}<button data-act="del">삭제</button></div>`;
   }
@@ -555,6 +613,12 @@
       b = E.find(S, w.b);
     if (w.t === "u")
       return `<h2>요청 흐름</h2><p><b>${esc(a.name)}</b> → <b>${esc(b.name)}</b> (${a.up.port}번)</p><p class="sub">${esc(E.josa(a.name, "이", "가"))} 받은 요청을 ${esc(b.name)}에 넘긴다는 뜻입니다. 실제로 통하려면 중간 방화벽에도 규칙이 있어야 합니다.</p><div class="bar"><button data-act="wcheck">통신되는지 확인</button><button data-act="wdel" class="bad">끊기</button></div>`;
+    if (w.t === "c") {
+      const c = callOf(w),
+        r = E.reach(S, a.id, b.id, c.port),
+        fwd = E.KINDS[a.kind].fwd && ["web", "proxy", "apigw", "was", "db"].includes(b.kind);
+      return `<h2>통신 선</h2><p><b>${esc(a.name)}</b> → <b>${esc(b.name)}</b></p><div class="f"><span>포트</span><select data-act="callport">${portOpt(c.port)}</select></div>${quiet() ? "" : `<div class="box ${r.ok ? "grn" : "red"}"><b>${r.ok ? "지금 통해요" : "지금 막혀 있어요"}</b><br><span class="sub">${esc(r.why)}</span></div>`}<p class="sub">두 장비가 통신해야 한다는 표시입니다. 선을 그어도 길이 저절로 열리지는 않아요. 다른 구역이나 VLAN이면 중간 방화벽에 규칙을 넣어야 초록색이 됩니다.</p><div class="bar"><button data-act="wcheck">어디서 막히는지 보기</button>${fwd ? `<button data-act="callup">서비스 요청을 이쪽으로 넘기기</button>` : ""}<button data-act="wdel" class="bad">선 지우기</button></div>`;
+    }
     return `<h2>연결선</h2><p><b>${esc(a.name)}</b> ─ <b>${esc(b.name)}</b></p><h3>중간에 장비 넣기</h3><p class="sub">여기서 고르거나, 이 선을 고른 채 왼쪽 장비를 누르거나, 장비를 선 위로 끌어다 놓으세요.</p><select data-act="wins" aria-label="중간에 넣을 장비"><option value="">장비 고르기</option>${[
       ...new Set(Object.values(E.GW).map((x) => x.group)),
     ]
@@ -567,16 +631,36 @@
       )
       .join("")}</select><div class="bar"><button data-act="wdel" class="bad">선 끊기</button></div>`;
   }
+  function lanNote(z) {
+    const l = [...new Set(S.nodes.filter((n) => n.zone === z.id).map((n) => E.vlanOf(S, n)))].sort((a, b) => a - b);
+    if (l.length < 2) return "";
+    const g = S.gws.filter(
+      (x) => x.links.includes(z.id) && E.GW[x.kind].mode !== "pass" && !E.GW[x.kind].vpn && x.kind !== "bridge",
+    );
+    return `<div class="box amb"><b>이 구역은 VLAN ${l.length}개로 나뉘어 있어요</b><br>${l
+      .map(
+        (v) =>
+          `${v ? "VLAN " + v : "번호 없음"}: ${S.nodes
+            .filter((n) => n.zone === z.id && E.vlanOf(S, n) === v)
+            .map((n) => esc(n.name))
+            .join(", ")}`,
+      )
+      .join(
+        "<br>",
+      )}<br><span class="sub">${g.length ? g.map((x) => `${esc(x.name)}: ${x.rules.length ? "규칙에 맞는 통신만 건너갑니다." : E.GW[x.kind].mode === "acl" ? "규칙이 없어 VLAN끼리 모두 통합니다. 규칙을 넣어야 나눈 효과가 있어요." : "규칙이 없어 VLAN끼리 모두 막힙니다."}`).join("<br>") : "바로 이어진 L3 스위치나 방화벽이 없어요."}</span></div>`;
+  }
   const pZone = (z) =>
     `<h2>${esc(z.name)}</h2><div class="f"><span>이름</span><input type="text" data-act="name" maxlength="14" value="${esc(z.name)}"></div><div class="f"><span>용도</span><select data-act="role">${Object.entries(
       ROLE,
     )
       .map(([k, r]) => opt(k, r[0], z.role))
-      .join(
-        "",
-      )}</select></div>${where(z)}<p class="sub">같은 구역 안의 서버끼리는 방화벽을 거치지 않고 바로 통신합니다. 장비를 넣다가 자리가 모자라면 구역이 저절로 넓어집니다. 오른쪽 아래 세모를 끌어도 크기가 바뀝니다.</p><div class="bar"><button data-act="size:w">가로로 넓히기</button><button data-act="size:h">세로로 넓히기</button><button data-act="del">구역 삭제</button></div>`;
+      .join("")}</select></div>${
+      z.role === "internet"
+        ? ""
+        : `<div class="f"><span>VLAN</span><select data-act="vlan">${vlanOpt(z.vlan, "정하지 않음")}</select></div>${lanNote(z)}`
+    }${where(z)}<p class="sub">같은 구역 안의 서버끼리는 방화벽을 거치지 않고 바로 통신합니다. VLAN 번호가 다르면 예외예요. 장비를 넣다가 자리가 모자라면 구역이 저절로 넓어집니다. 오른쪽 아래 세모를 끌어도 크기가 바뀝니다.</p><div class="bar"><button data-act="size:w">가로로 넓히기</button><button data-act="size:h">세로로 넓히기</button><button data-act="del">구역 삭제</button></div>`;
   const guide = () =>
-    `<h2>이렇게 써 보세요</h2><button class="key" data-act="tour">1분 체험 보기</button>${checkup()}<h3>사용법</h3><ol><li>왼쪽에서 장비를 눌러 추가합니다. 서버는 구역 안에 놓습니다.</li><li>위쪽 <b>선 잇기</b>를 누르고 장비에서 장비로 끌면 이어집니다. 장비를 고르면 나오는 <b>파란 ＋</b>를 끌어도 됩니다.</li><li>선을 누르면 <b>끊거나 중간에 장비를 넣을</b> 수 있습니다.</li><li>한꺼번에 지우려면 위쪽 <b>여러 개 고르기</b>를 누르고 드래그로 감싼 뒤 Delete 키를 누릅니다. Shift를 누른 채 드래그해도 됩니다.</li><li>방화벽을 눌러 <b>규칙</b>과 <b>NAT</b>를 정합니다.</li><li><b>통신 확인</b>에서 어디서 막히는지 봅니다.</li><li><b>해킹</b>에서 시작점을 고르고, 장비를 바꿔 가며 결과를 비교합니다.</li><li><b>고장</b>에서 장비가 꺼져도 버티는지 봅니다.</li></ol><p>처음이면 <b>배우기</b> 탭의 기초 따라하기부터 해 보세요.</p><button class="key" data-act="m:b1">기초 따라하기 시작</button><div class="box amb">연습용으로 단순하게 만든 모델입니다. 여기서 안전하다고 실제 시스템이 안전한 것은 아닙니다. <b>회사의 실제 IP나 정책은 넣지 마세요.</b></div>`;
+    `<h2>이렇게 써 보세요</h2><button class="key" data-act="tour">1분 체험 보기</button>${checkup()}<h3>사용법</h3><ol><li>왼쪽에서 장비를 눌러 추가합니다. 서버는 구역 안에 놓습니다.</li><li>위쪽 <b>선 잇기</b>를 누르고 장비에서 장비로 끌면 이어집니다. 장비를 고르면 나오는 <b>파란 ＋</b>를 끌어도 됩니다. 서버에서 서버로 이으면 통하는지 색으로 보여줍니다.</li><li>선을 누르면 <b>끊거나 중간에 장비를 넣을</b> 수 있습니다.</li><li>한꺼번에 지우려면 위쪽 <b>여러 개 고르기</b>를 누르고 드래그로 감싼 뒤 Delete 키를 누릅니다. Shift를 누른 채 드래그해도 됩니다.</li><li>방화벽을 눌러 <b>규칙</b>과 <b>NAT</b>를 정합니다.</li><li><b>통신 확인</b>에서 어디서 막히는지 봅니다.</li><li><b>해킹</b>에서 시작점을 고르고, 장비를 바꿔 가며 결과를 비교합니다.</li><li><b>고장</b>에서 장비가 꺼져도 버티는지 봅니다.</li></ol><p>처음이면 <b>배우기</b> 탭의 기초 따라하기부터 해 보세요.</p><button class="key" data-act="m:b1">기초 따라하기 시작</button><div class="box amb">연습용으로 단순하게 만든 모델입니다. 여기서 안전하다고 실제 시스템이 안전한 것은 아닙니다. <b>회사의 실제 IP나 정책은 넣지 마세요.</b></div>`;
 
   function pTest() {
     const r = test.r;
@@ -973,7 +1057,7 @@
   function pMany() {
     const l = many.map((id) => E.find(S, id)),
       left = S.nodes.filter((n) => many.includes(n.zone) && !many.includes(n.id));
-    return `<h2>${l.length}개 골랐어요</h2><div class="bar"><button data-act="delmany" class="key">고른 ${l.length}개 지우기</button><button data-act="unpick">고르기 취소</button></div><p class="sub">Delete 키로도 지워집니다. 잘못 지우면 '되돌리기' 한 번으로 모두 돌아와요.</p>${left.length ? `<p class="warn">구역만 지우면 안에 있던 장비 ${left.length}개는 구역 밖에 남아요.</p>` : ""}<ul class="pl">${l.map((o) => `<li>${esc(o.name)}${S.zones.includes(o) ? ` <span class="sub">(구역)</span>` : ""}</li>`).join("")}</ul><p class="sub">Shift를 누른 채 장비를 누르면 하나씩 더하거나 뺄 수 있어요.</p>`;
+    return `<h2>${l.length}개 골랐어요</h2><div class="bar"><button data-act="delmany" class="key">고른 ${l.length}개 지우기</button><button data-act="unpick">고르기 취소</button></div><p class="sub">Delete 키로도 지워집니다. 잘못 지우면 '되돌리기' 한 번으로 모두 돌아와요.</p>${left.length ? `<p class="warn">구역만 지우면 안에 있던 장비 ${left.length}개는 구역 밖에 남아요.</p>` : ""}${l.some((o) => S.nodes.includes(o) && o.zone && !E.isNet(S, o.zone)) ? `<h3>VLAN 한꺼번에 정하기</h3><div class="f"><span>번호</span><select data-act="vlanmany"><option value="?" selected disabled>고르기</option>${vlanOpt(null, "나누지 않음").replace(" selected", "")}</select></div>` : ""}<ul class="pl">${l.map((o) => `<li>${esc(o.name)}${S.zones.includes(o) ? ` <span class="sub">(구역)</span>` : ""}</li>`).join("")}</ul><p class="sub">Shift를 누른 채 장비를 누르면 하나씩 더하거나 뺄 수 있어요.</p>`;
   }
   function wireAct(k, v) {
     const w = wire;
@@ -981,14 +1065,26 @@
     if (k === "wdel") {
       change(() => {
         if (w.t === "g") E.unlink(S, w.a, w.b);
+        else if (w.t === "c") E.find(S, w.a).calls = E.find(S, w.a).calls.filter((c) => c.id !== w.b);
         else E.find(S, w.a).up = null;
       });
       toast("선을 끊었어요.");
     }
     if (k === "wins" && v) splice(v, w);
+    if (k === "callport") change(() => (callOf(w).port = Number(v)));
+    if (k === "callup") {
+      const p = callOf(w).port;
+      change(() => {
+        const a = E.find(S, w.a);
+        a.calls = a.calls.filter((c) => c.id !== w.b);
+        a.up = { id: w.b, port: p };
+        wire = { t: "u", a: w.a, b: w.b };
+      });
+      toast("서비스 요청을 이쪽으로 넘기게 했어요.");
+    }
     if (k === "wcheck") {
-      const a = E.find(S, w.a);
-      test = { a: w.a, b: w.b, p: a.up.port, r: E.reach(S, w.a, w.b, a.up.port) };
+      const p = w.t === "c" ? callOf(w).port : E.find(S, w.a).up.port;
+      test = { a: w.a, b: w.b, p, r: E.reach(S, w.a, w.b, p) };
       go("test");
     }
   }
@@ -1052,7 +1148,14 @@
       return toast(`${n.name}이(가) 있는 ${z.name}에 이었어요.`.replace(`${n.name}이(가)`, E.josa(n.name, "이", "가")));
     }
     if (za || zb) return toast("구역끼리는 바로 이을 수 없어요. 사이에 방화벽이나 라우터를 놓고 이어 주세요.");
-    if (E.KINDS[a.kind].fwd && ["web", "proxy", "apigw", "was", "db"].includes(b.kind)) {
+    if (E.uses(a, b)) {
+      wire = { t: a.up && a.up.id === bId ? "u" : "c", a: aId, b: bId };
+      sel = null;
+      go("set");
+      return toast("이미 이어져 있어요.");
+    }
+    // 이미 다음 서버가 있으면 지우지 않고 통신 선을 하나 더 긋는다. 문제를 푸는 중에는 다음 서버를 바꾼다
+    if (E.KINDS[a.kind].fwd && ["web", "proxy", "apigw", "was", "db"].includes(b.kind) && (!a.up || mission)) {
       change(() => {
         E.find(S, aId).up = {
           id: bId,
@@ -1066,9 +1169,24 @@
     }
     if (!b.ports.length)
       return toast(`${E.josa(b.name, "은", "는")} 접속을 받는 장비가 아니에요. 구역 안에 놓아두면 됩니다.`);
-    test = { a: aId, b: bId, p: b.ports[0], r: E.reach(S, aId, bId, b.ports[0]) };
-    go("test");
-    toast("이 둘은 통신이 되는지 확인해 드릴게요.");
+    if (a.kind === "attacker") {
+      test = { a: aId, b: bId, p: b.ports[0], r: E.reach(S, aId, bId, b.ports[0]) };
+      go("test");
+      return toast("이 둘은 통신이 되는지 확인해 드릴게요.");
+    }
+    const port = E.KINDS[a.kind].fwd ? b.ports.find((p) => [443, 8080, 80].includes(p)) || b.ports[0] : b.ports[0];
+    change(() => {
+      const n = E.find(S, aId);
+      n.calls = [...(n.calls || []), { id: bId, port }];
+    });
+    wire = { t: "c", a: aId, b: bId };
+    sel = null;
+    go("set");
+    toast(
+      quiet() || E.reach(S, aId, bId, port).ok
+        ? `${E.josa(a.name, "과", "와")} ${b.name} 사이에 선을 그었어요.`
+        : "선을 그었어요. 지금은 막혀 있으니 오른쪽에서 이유를 확인하세요.",
+    );
   }
   function go(t) {
     tab = t;
@@ -1089,7 +1207,7 @@
     const [k, i, f] = a.split(":"),
       v = el.type === "checkbox" ? el.checked : el.value,
       id = sel;
-    if (["wdel", "wins", "wcheck"].includes(k)) return wireAct(k, v);
+    if (["wdel", "wins", "wcheck", "callport", "callup"].includes(k)) return wireAct(k, v);
     const mod = (fn) => change(() => fn(E.find(S, id)));
     const toggle = (arr, x) => (v ? [...new Set([...arr, x])] : arr.filter((y) => y !== x));
     (
@@ -1098,6 +1216,22 @@
           mod((o) => {
             o.name = v.trim() || o.name;
           }),
+        vlan: () =>
+          mod((o) => {
+            o.vlan = Number(v) || null;
+          }),
+        vlanmany: () =>
+          change(() =>
+            many.forEach((x) => {
+              const o = E.find(S, x);
+              if (S.nodes.includes(o)) o.vlan = Number(v) || null;
+            }),
+          ),
+        callsee: () => {
+          wire = { t: "c", a: id, b: i };
+          sel = null;
+          go("set");
+        },
         role: () =>
           mod((o) => {
             o.role = v;
@@ -1119,7 +1253,7 @@
           let p;
           mod((o) => {
             p = E.seat(S, E.find(S, i), id);
-            if (p) Object.assign(o, { x: p[0], y: p[1], zone: i });
+            if (p) Object.assign(o, { x: p[0], y: p[1], zone: i, vlan: null });
           });
           if (!p) return toast("그림 끝에 닿아 더 넓힐 수 없어요. 구역을 왼쪽이나 위로 옮겨 주세요.");
           seen(E.find(S, i));
@@ -1651,8 +1785,10 @@
     if (!d.moved) return;
     S.nodes.forEach((n) => {
       if (n.id === d.id || d.size) {
-        const z = zoneAt(n.x, n.y);
+        const z = zoneAt(n.x, n.y),
+          was = n.zone;
         n.zone = z ? z.id : null;
+        if (n.zone !== was) n.vlan = null; // 옮긴 곳의 번호를 따른다
         if (z && !d.size) E.hold(S, z, n);
       }
     });
