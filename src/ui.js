@@ -29,6 +29,9 @@
     wire = null,
     tie = null,
     tying = false,
+    many = [], // 드래그로 한꺼번에 고른 것
+    picking = false,
+    box = null, // 끌고 있는 네모
     flows = true,
     easy = true,
     tour = null,
@@ -91,6 +94,7 @@
     if (!hack.starts.length) hack.on = false;
     if (sel && !E.find(S, sel)) sel = null;
     if (wire && !wireOk(wire)) wire = null;
+    many = sel || wire ? [] : many.filter((i) => E.find(S, i));
     if (test.r) test.r = E.find(S, test.a) && E.find(S, test.b) ? E.reach(S, test.a, test.b, test.p) : null;
     store();
     draw();
@@ -110,6 +114,7 @@
     S = s;
     sel = null;
     wire = null;
+    many = [];
     mission = m;
     step = 0;
     answer = sub = ans = null;
@@ -381,10 +386,46 @@
       )
       .join("");
   }
+  // 한꺼번에 고른 것과, 끌고 있는 네모
+  function picks() {
+    const f = `fill="#1f8bd0" fill-opacity=".14" stroke="#1f8bd0"`,
+      b = box && box.to && span(box);
+    return (
+      `<g pointer-events="none">` +
+      many
+        .map((id) => around(E.find(S, id), 5))
+        .map(
+          ([x, y, X, Y]) =>
+            `<rect class="pick" x="${x}" y="${y}" width="${X - x}" height="${Y - y}" rx="10" ${f} stroke-width="4"/>`,
+        )
+        .join("") +
+      (b
+        ? `<rect class="lasso" x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}" ${f} stroke-width="2.500" stroke-dasharray="8 5"/>`
+        : "") +
+      `</g>`
+    );
+  }
+  const around = (o, m = 0) =>
+    o.w === undefined
+      ? [o.x - NW / 2 - m, o.y - NH / 2 - m, o.x + NW / 2 + m, o.y + NH / 2 + m]
+      : [o.x - m, o.y - m, o.x + o.w + m, o.y + o.h + m];
+  const span = (b) => [Math.min(b.x, b.to[0]), Math.min(b.y, b.to[1]), Math.max(b.x, b.to[0]), Math.max(b.y, b.to[1])];
+  // 장비는 네모에 닿기만 해도, 구역은 통째로 들어와야 고른다
+  function inside(b) {
+    const [x, y, X, Y] = span(b);
+    return [
+      ...S.zones.filter((z) => z.x >= x && z.y >= y && z.x + z.w <= X && z.y + z.h <= Y),
+      ...[...S.nodes, ...S.gws].filter((o) => {
+        const a = around(o);
+        return a[0] <= X && a[2] >= x && a[1] <= Y && a[3] >= y;
+      }),
+    ].map((o) => o.id);
+  }
+  const flip = (id) => (many.includes(id) ? many.filter((i) => i !== id) : [...many, id]);
   function draw() {
-    $("#cv").innerHTML = mapSvg() + rings();
+    $("#cv").innerHTML = mapSvg() + rings() + picks();
     $("#cap").textContent = S.title ? `예제: ${S.title}` : "";
-    $("#cv").classList.toggle("tying", tying);
+    $("#cv").classList.toggle("tying", tying || picking);
     const v = E.service(S),
       bad = v.filter((x) => !x.ok),
       b = $("#svc");
@@ -535,7 +576,7 @@
         "",
       )}</select></div>${where(z)}<p class="sub">같은 구역 안의 서버끼리는 방화벽을 거치지 않고 바로 통신합니다. 장비를 넣다가 자리가 모자라면 구역이 저절로 넓어집니다. 오른쪽 아래 세모를 끌어도 크기가 바뀝니다.</p><div class="bar"><button data-act="size:w">가로로 넓히기</button><button data-act="size:h">세로로 넓히기</button><button data-act="del">구역 삭제</button></div>`;
   const guide = () =>
-    `<h2>이렇게 써 보세요</h2><button class="key" data-act="tour">1분 체험 보기</button>${checkup()}<h3>사용법</h3><ol><li>왼쪽에서 장비를 눌러 추가합니다. 서버는 구역 안에 놓습니다.</li><li>위쪽 <b>선 잇기</b>를 누르고 장비에서 장비로 끌면 이어집니다. 장비를 고르면 나오는 <b>파란 ＋</b>를 끌어도 됩니다.</li><li>선을 누르면 <b>끊거나 중간에 장비를 넣을</b> 수 있습니다.</li><li>방화벽을 눌러 <b>규칙</b>과 <b>NAT</b>를 정합니다.</li><li><b>통신 확인</b>에서 어디서 막히는지 봅니다.</li><li><b>해킹</b>에서 시작점을 고르고, 장비를 바꿔 가며 결과를 비교합니다.</li><li><b>고장</b>에서 장비가 꺼져도 버티는지 봅니다.</li></ol><p>처음이면 <b>배우기</b> 탭의 기초 따라하기부터 해 보세요.</p><button class="key" data-act="m:b1">기초 따라하기 시작</button><div class="box amb">연습용으로 단순하게 만든 모델입니다. 여기서 안전하다고 실제 시스템이 안전한 것은 아닙니다. <b>회사의 실제 IP나 정책은 넣지 마세요.</b></div>`;
+    `<h2>이렇게 써 보세요</h2><button class="key" data-act="tour">1분 체험 보기</button>${checkup()}<h3>사용법</h3><ol><li>왼쪽에서 장비를 눌러 추가합니다. 서버는 구역 안에 놓습니다.</li><li>위쪽 <b>선 잇기</b>를 누르고 장비에서 장비로 끌면 이어집니다. 장비를 고르면 나오는 <b>파란 ＋</b>를 끌어도 됩니다.</li><li>선을 누르면 <b>끊거나 중간에 장비를 넣을</b> 수 있습니다.</li><li>한꺼번에 지우려면 위쪽 <b>여러 개 고르기</b>를 누르고 드래그로 감싼 뒤 Delete 키를 누릅니다. Shift를 누른 채 드래그해도 됩니다.</li><li>방화벽을 눌러 <b>규칙</b>과 <b>NAT</b>를 정합니다.</li><li><b>통신 확인</b>에서 어디서 막히는지 봅니다.</li><li><b>해킹</b>에서 시작점을 고르고, 장비를 바꿔 가며 결과를 비교합니다.</li><li><b>고장</b>에서 장비가 꺼져도 버티는지 봅니다.</li></ol><p>처음이면 <b>배우기</b> 탭의 기초 따라하기부터 해 보세요.</p><button class="key" data-act="m:b1">기초 따라하기 시작</button><div class="box amb">연습용으로 단순하게 만든 모델입니다. 여기서 안전하다고 실제 시스템이 안전한 것은 아닙니다. <b>회사의 실제 IP나 정책은 넣지 마세요.</b></div>`;
 
   function pTest() {
     const r = test.r;
@@ -740,6 +781,7 @@
     }
     tour = i;
     mission = sel = wire = null;
+    many = [];
     S = E.TOUR[i].make();
     test = { a: "", b: "", p: 443, r: null };
     hack = { on: false, starts: [], first: null, worst: false };
@@ -911,13 +953,15 @@
               ? pMission()
               : wire
                 ? pWire(wire)
-                : !o
-                  ? guide()
-                  : S.nodes.includes(o)
-                    ? pNode(o)
-                    : S.gws.includes(o)
-                      ? pGw(o)
-                      : pZone(o);
+                : many.length
+                  ? pMany()
+                  : !o
+                    ? guide()
+                    : S.nodes.includes(o)
+                      ? pNode(o)
+                      : S.gws.includes(o)
+                        ? pGw(o)
+                        : pZone(o);
     if (open && p.querySelector("details:not(.why)")) p.querySelector("details:not(.why)").open = true;
     coach();
     p.scrollTop = top;
@@ -925,6 +969,11 @@
       const e = [...p.querySelectorAll("[data-act]")].find((x) => x.dataset.act === foc);
       if (e) e.focus({ preventScroll: true });
     }
+  }
+  function pMany() {
+    const l = many.map((id) => E.find(S, id)),
+      left = S.nodes.filter((n) => many.includes(n.zone) && !many.includes(n.id));
+    return `<h2>${l.length}개 골랐어요</h2><div class="bar"><button data-act="delmany" class="key">고른 ${l.length}개 지우기</button><button data-act="unpick">고르기 취소</button></div><p class="sub">Delete 키로도 지워집니다. 잘못 지우면 '되돌리기' 한 번으로 모두 돌아와요.</p>${left.length ? `<p class="warn">구역만 지우면 안에 있던 장비 ${left.length}개는 구역 밖에 남아요.</p>` : ""}<ul class="pl">${l.map((o) => `<li>${esc(o.name)}${S.zones.includes(o) ? ` <span class="sub">(구역)</span>` : ""}</li>`).join("")}</ul><p class="sub">Shift를 누른 채 장비를 누르면 하나씩 더하거나 뺄 수 있어요.</p>`;
   }
   function wireAct(k, v) {
     const w = wire;
@@ -1023,6 +1072,7 @@
   }
   function go(t) {
     tab = t;
+    if (sel || wire) many = [];
     fold("noside", false);
     draw();
     panel();
@@ -1052,7 +1102,13 @@
           mod((o) => {
             o.role = v;
           }),
-        del: () => remove(id),
+        del: () => remove([id]),
+        delmany: () => removeMany(),
+        unpick: () => {
+          many = [];
+          setPicking(false);
+          panel();
+        },
         see: () => {
           sel = i;
           wire = null;
@@ -1198,17 +1254,19 @@
       })[k] || (() => {})
     )();
   }
-  function remove(id) {
+  function remove(ids) {
+    const keep = (o) => !ids.includes(o.id);
     change(() => {
-      S.nodes
-        .filter((n) => n.zone === id)
-        .forEach((n) => {
-          n.zone = null;
-        });
-      S.nodes = S.nodes.filter((n) => n.id !== id);
-      S.gws = S.gws.filter((g) => g.id !== id);
-      S.zones = S.zones.filter((z) => z.id !== id);
+      S.nodes = S.nodes.filter(keep);
+      S.gws = S.gws.filter(keep);
+      S.zones = S.zones.filter(keep); // 남은 장비의 구역과 선은 tidy가 정리한다
     });
+  }
+  function removeMany() {
+    const n = many.length;
+    remove(many);
+    setPicking(false);
+    toast(`${n}개를 지웠어요. 되돌리기를 누르면 모두 돌아와요.`);
   }
 
   /* ----- 장비 추가 ----- */
@@ -1379,7 +1437,28 @@
     [...S.nodes, ...S.gws].reverse().find((o) => Math.abs(o.x - x) <= NW / 2 + 4 && Math.abs(o.y - y) <= NH / 2 + 4) ||
     zoneAt(x, y);
   let pan = null;
+  function setPicking(on) {
+    if (on && (tying || tie)) setTying(false);
+    picking = on;
+    box = null;
+    $("#pick").setAttribute("aria-pressed", on);
+    if (on) {
+      sel = wire = null;
+      panel();
+      toast("고를 것들을 드래그로 감싸세요. 끝내려면 Esc.");
+    }
+    draw();
+  }
+  $("#pick").addEventListener("click", () => {
+    if (picking) many = [];
+    setPicking(!picking);
+    panel();
+  });
   function setTying(on) {
+    if (on) {
+      many = [];
+      if (picking) setPicking(false);
+    }
     tying = on;
     tie = null;
     $("#tie").setAttribute("aria-pressed", on);
@@ -1413,6 +1492,17 @@
           /* 일부 브라우저는 무시 */
         }
       };
+    if (picking || (e.shiftKey && !tying)) {
+      e.preventDefault(); // 글자가 같이 선택되지 않게
+      if (document.activeElement) document.activeElement.blur(); // 바로 Delete 키를 쓸 수 있게
+      if (sel && e.shiftKey && !many.length) many = [sel]; // 이미 고른 장비에 더하기
+      sel = wire = null;
+      box = { x: pt(e)[0], y: pt(e)[1], to: null, add: e.shiftKey, old: many };
+      cap();
+      draw();
+      return;
+    }
+    many = [];
     if (ds.tie) {
       tie = { id: ds.tie, x: pt(e)[0], y: pt(e)[1], to: null, once: true };
       cap();
@@ -1475,6 +1565,14 @@
     panel();
   });
   cv.addEventListener("pointermove", (e) => {
+    if (box) {
+      const p = pt(e);
+      if (!box.to && Math.hypot(p[0] - box.x, p[1] - box.y) < 6) return;
+      box.to = p;
+      many = [...new Set([...(box.add ? box.old : []), ...inside(box)])];
+      draw();
+      return;
+    }
     if (tie && (tie.once || tie.drag)) {
       const p = pt(e);
       if (tie.to || Math.hypot(p[0] - tie.x, p[1] - tie.y) > 6) {
@@ -1513,6 +1611,21 @@
   });
   const drop = (e) => {
     pan = null;
+    if (box) {
+      const b = box,
+        h = !b.to && hitAt(b.x, b.y);
+      box = null;
+      if (e.type !== "pointerup") many = b.old;
+      else if (h) many = flip(h.id);
+      else if (!b.to && !b.add) many = [];
+      if (b.to && !many.length) toast("고른 것이 없어요. 장비에 닿게 드래그해 주세요.");
+      if (many.length) go("set");
+      else {
+        draw();
+        panel();
+      }
+      return;
+    }
     if (tie && (tie.once || tie.drag)) {
       const t = tie,
         h = t.to && e.type === "pointerup" ? hitAt(...pt(e)) : null;
@@ -1555,6 +1668,13 @@
     if (g && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       wire = null;
+      if (picking || (e.shiftKey && !tying)) {
+        if (sel && !many.length) many = [sel];
+        sel = null;
+        many = flip(g.dataset.id);
+        return go("set");
+      }
+      many = [];
       if (tying) {
         if (tie) {
           const f = tie.id;
@@ -1580,11 +1700,14 @@
       e.preventDefault();
       travel(redo, undo);
     } else if (e.key === "Delete" && wire) wireAct("wdel");
-    else if (e.key === "Delete" && sel) remove(sel);
+    else if (e.key === "Delete" && sel) remove([sel]);
+    else if (e.key === "Delete" && many.length && !box) removeMany();
     else if (e.key === "Escape") {
       if (tying || tie) setTying(false);
       else {
         sel = wire = null;
+        many = [];
+        if (picking) setPicking(false);
         draw();
         panel();
       }

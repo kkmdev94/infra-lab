@@ -370,7 +370,8 @@ li {
 #find {
   margin-bottom: 6px;
 }
-#tie[aria-pressed="true"] {
+#tie[aria-pressed="true"],
+#pick[aria-pressed="true"] {
   background: var(--key);
   border-color: var(--key);
   color: #fff;
